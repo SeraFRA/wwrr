@@ -1,28 +1,186 @@
-# TEMPORANEO: rigenera la fixture della chat e la stampa nel log, per
-# confrontarla con quella generata sul PC. Il commit dopo rimette la CI.
+# Tre livelli. `veloce`: tutto compila pulito con gcc e clang (-Werror: un
+# warning e' un bug latente) e i banchi che non chiedono il modello girano,
+# anche sotto ASan+UBSan. `windows`: lo stesso codice col compilatore del PC
+# su cui si misura. `pesi-veri` e `chat`: i gate di correttezza da M1 a M6 coi
+# modelli veri, mutanti compresi.
+#
+# COSA NON C'E', E PERCHE': la velocita' (S3 di M3, V3 e V4 di M4). I runner
+# sono macchine condivise e diverse ogni volta: un numero preso li' non
+# vorrebbe dire niente. Si misura sul PC dichiarato in docs/AMBIENTE.md.
 name: ci
+
 on:
   push:
+  pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+# Una run alla volta per ramo: un push nuovo annulla quella superata.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
+  AVVISI: -Wall -Wextra -Wpedantic -Werror -std=c11
+  # il modello pinnato in docs/AMBIENTE.md: revisione, non «l'ultima»
+  HF: https://huggingface.co/Qwen/Qwen2.5-0.5B/resolve/060db6499f32faf8b98477b0a26969ef7d8b9987
   HF_CHAT: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/7ae557604adf67be50417f59c2c2f167def9a775
+
 jobs:
-  riferimento-chat:
+  veloce:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: |
+
+      - name: gate caratteri (whitelist di AGENTS.md)
+        run: bash prove/gate_caratteri.sh
+
+      - name: compila tutto con gcc e con clang
+        run: |
+          for cc in gcc clang; do
+            $cc --version | head -1
+            mkdir -p "build/$cc"
+            for p in prove/prova_*.c src/wwrr.c; do
+              $cc $AVVISI -O3 -o "build/$cc/$(basename "$p" .c)" "$p" \
+                $(ls src/*.c | grep -v wwrr.c) -lm
+              echo "  $p: pulito"
+            done
+          done
+
+      - name: lettore JSON e prodotto scalare
+        run: |
+          for cc in gcc clang; do
+            "build/$cc/prova_json"
+            "build/$cc/prova_dot"
+          done
+
+      - name: i mutanti del prodotto scalare devono essere rossi
+        run: |
+          python3 strumenti/crea_mutanti_m4.py /tmp/m4
+          for m in coda_persa corsia_persa; do
+            gcc $AVVISI -O3 -o "/tmp/m4/$m/p" "/tmp/m4/$m/prove/prova_dot.c" -lm
+            rc=0
+            "/tmp/m4/$m/p" > "/tmp/m4/$m/out.txt" || rc=$?
+            if [ "$rc" -ne 1 ]; then
+              echo "GATE ROTTO: il mutante $m esce $rc, atteso 1"
+              exit 1
+            fi
+            echo "$m: rosso, come atteso"
+          done
+
+      - name: il Python non ha nomi indefiniti (pyflakes)
+        run: |
+          python3 -m venv /tmp/v
+          /tmp/v/bin/pip install --quiet pyflakes transformers==5.27.1
+          /tmp/v/bin/python -m pyflakes strumenti/*.py
+
+      - name: file del tokenizer di Qwen (revisione pinnata)
+        run: |
+          mkdir -p weights
+          for f in vocab.json merges.txt tokenizer_config.json tokenizer.json; do
+            curl -sSfL --retry 5 --retry-all-errors -o "weights/$f" "$HF/$f"
+          done
+
+      - name: tokenizer e JSON sotto ASan + UBSan, contro il riferimento
+        run: |
+          /tmp/v/bin/python strumenti/riferimento_tokenizer.py weights /tmp/casi
+          S="-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all"
+          gcc $AVVISI $S -o build/json_asan prove/prova_json.c src/json_min.c
+          ./build/json_asan
+          gcc $AVVISI $S -o build/tok_asan prove/prova_tokenizer.c \
+            src/tokenizer.c src/json_min.c
+          ./build/tok_asan weights /tmp/casi/difficili.bin /tmp/casi/casuali.bin
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: compila tutto e gira i banchi senza modello
+        run: |
+          gcc --version | head -1
+          mkdir -p build
+          for p in prove/prova_*.c src/wwrr.c; do
+            gcc $AVVISI -O3 -o "build/$(basename "$p" .c).exe" "$p" \
+              $(ls src/*.c | grep -v wwrr.c) -lm -lpsapi -lshell32
+            echo "  $p: pulito"
+          done
+          ./build/prova_json.exe
+          ./build/prova_dot.exe
+
+  pesi-veri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: weights
+          key: qwen2.5-0.5b-060db649
+
+      - name: modello pinnato (988 MB, sha256 di docs/AMBIENTE.md)
+        run: |
+          mkdir -p weights
+          for f in config.json model.safetensors vocab.json merges.txt \
+                   tokenizer_config.json tokenizer.json; do
+            [ -s "weights/$f" ] || curl -sSfL --retry 5 --retry-all-errors \
+              -o "weights/$f" "$HF/$f"
+          done
+          sha256sum -c <<'FINE'
+          88c142557820ccad55bb59756bfcfcf891de9cc6202816bd346445188a0ed342  weights/model.safetensors
+          479dcf0c5286339e41ad3992cd08ae88a467c4187587936248e2b7c96283484b  weights/config.json
+          FINE
+
+      - name: gate M5, che rifa' anche M3, S1, S2 e S4
+        run: |
+          python3 -m venv /tmp/v
+          /tmp/v/bin/pip install --quiet transformers==5.27.1
+          # i gate scrivono in /c/tmp, il percorso di MSYS2 sul PC
+          sudo mkdir -p /c/tmp && sudo chown "$USER" /c/tmp
+          PYTHON=/tmp/v/bin/python bash prove/gate_m5.sh
+
+      - name: i log, se qualcosa e' rosso
+        if: failure()
+        run: tail -n 80 /c/tmp/wwrr-m5/gate_m3.txt /c/tmp/wwrr-m3-gate_s*.txt || true
+
+  chat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: weights/instruct
+          key: qwen2.5-0.5b-instruct-7ae55760
+
+      - name: modello Instruct pinnato (988 MB, sha256 di docs/AMBIENTE.md)
+        run: |
           mkdir -p weights/instruct
           for f in config.json generation_config.json model.safetensors \
-                   vocab.json merges.txt tokenizer_config.json tokenizer.json; do
-            curl -sSfL --retry 5 --retry-all-errors -o "weights/instruct/$f" "$HF_CHAT/$f"
+                   vocab.json merges.txt tokenizer_config.json; do
+            [ -s "weights/instruct/$f" ] || curl -sSfL --retry 5 \
+              --retry-all-errors -o "weights/instruct/$f" "$HF_CHAT/$f"
           done
-          sha256sum weights/instruct/*
-          python3 -m venv /tmp/v
-          /tmp/v/bin/pip install -q torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
-          /tmp/v/bin/pip install -q transformers==5.27.1
-          /tmp/v/bin/python strumenti/riferimento_chat.py > /tmp/log.txt
-          tail -1 /tmp/log.txt
-          gzip -9 < fixture/chat_riferimento.json | base64 -w 200 | sed 's/^/B64:/'
+          sha256sum -c <<'FINE'
+          fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe  weights/instruct/model.safetensors
+          FINE
+
+      - name: gate M6 (C1-C7; C8 e' il job pesi-veri)
+        run: |
+          rc=0
+          PYTHON=python3 WWRR_TMP6=/tmp/m6 WWRR_SENZA_M5=1 \
+            bash prove/gate_m6.sh || rc=$?
+          # 2 = verde, con il solo C8 saltato: ogni altro valore e' rosso
+          [ "$rc" -eq 2 ]

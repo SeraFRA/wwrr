@@ -53,6 +53,23 @@ rilevati con i comandi indicati, gli sha256 calcolati con `sha256sum`.*
      **veri** misurati sul file sono 988.097.824 byte e **494.032.768**
      parametri (conteggio rifatto dalle shape, non fidandosi del task).
 
+## 2-bis. Pesi Instruct, per la chat (M6)
+
+- **Modello**: `Qwen/Qwen2.5-0.5B-Instruct`, licenza Apache-2.0.
+- **Revision pinnata**: `7ae557604adf67be50417f59c2c2f167def9a775`
+- Scaricati il 26-12-2026 in `weights/instruct/` (gitignored). Gli sha256
+  sono gli stessi sul PC e nella CI, scaricati separatamente.
+
+| File | Byte | sha256 |
+|---|---|---|
+| `model.safetensors` | 988.097.824 | `fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe` |
+| `config.json` | 659 | `18e18afcaccafade98daf13a54092927904649e1dd4eba8299ab717d5d94ff45` |
+| `generation_config.json` | 242 | `e558847a8b4402616f1273797b015104dc266fe4b520056fca88823ba8f8ebe6` |
+| `tokenizer_config.json` | 7.305 | `5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583` |
+| `tokenizer.json` | 7.031.645 | `c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539` |
+| `vocab.json` | 2.776.833 | `ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910` |
+| `merges.txt` | 1.671.839 | `599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3` |
+
 ## 3. Riferimento transformers — PINNATO
 
 Riuso del venv `/c/tmp/ddbb-venv` (già funzionante con transformers+torch
