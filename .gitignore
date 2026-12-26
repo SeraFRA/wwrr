@@ -1,0 +1,12 @@
+# build
+build/
+*.o
+*.exe
+
+# cache
+__pycache__/
+*.pyc
+
+# pesi e dati dei modelli: mai nel repo
+*.safetensors
+*.gguf
