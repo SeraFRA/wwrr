@@ -399,3 +399,23 @@ documentazione di Microsoft. Nessun gate l'avrebbe preso.
 **Il fix**: etichette corrette in `src/decode.h` e in `docs/M3.md`. In M4 le
 misure si alternano nella stessa sessione, tre giri, e se i giri differiscono
 di oltre 1,25 volte il risultato e' «non conclusivo».
+
+## 2026-12-26 — M6 — una prova tarata su un vocabolario finto
+
+**Dove viveva**: `strumenti/prova_chat_programma.py`, controllo della
+conversazione piena.
+
+**Il bug**. La prova dava 60 posti alla conversazione e si aspettava che il
+terzo «Ciao» non entrasse. Il numero era stato scelto sul modello finto usato
+nel cloud, dove «Ciao» si spezza in piu' token. Col vocabolario vero tre turni
+occupano 58 posti: il terzo entra, e il programma fa bene a non avvisare.
+
+**Impatto**. Il gate M6 e' uscito rosso sul PC con la chat corretta. Nessuna
+soglia di `docs/M6.md` e' cambiata.
+
+**Come si e' visto**: alla prima corsa coi pesi veri. Rifatto a mano, il
+messaggio compare a 57 posti e non a 58.
+
+**Il fix**: la prova controlla il bordo esatto da entrambi i lati, 58 senza
+avviso e 57 con un avviso solo. Prima bastava che la parola «piena» comparisse
+da qualche parte.

@@ -80,11 +80,18 @@ def main():
     controlla(err.count("risposta fermata") == sum(not t["finito"] for t in turni),
               "C7 le risposte tagliate sono segnalate")
 
-    rc, pezzi, err = lancia(exe, ["-m", modello, "-n", "1", "-c", "60"],
-                            ["Ciao", "Ciao", "Ciao", "/nuova", "Ciao", "/esci",
-                             "mai letto"])
-    controlla(rc == 0 and "piena" in err and err.count("tu> ") == 6,
-              "C6 conversazione piena: lo dice e continua", err[-300:])
+    # Tre "Ciao" con risposte da un token occupano 32 + 13 + 13 = 58 posti: in
+    # 58 entrano tutti, in 57 il terzo no. Il bordo esatto, da entrambi i lati.
+    for contesto, avvisi in ((58, 0), (57, 1)):
+        rc, pezzi, err = lancia(exe, ["-m", modello, "-n", "1",
+                                      "-c", str(contesto)],
+                                ["Ciao", "Ciao", "Ciao", "/nuova", "Ciao",
+                                 "/esci", "mai letto"])
+        controlla(rc == 0 and err.count("conversazione piena") == avvisi
+                  and err.count("risposta fermata") == 4 - avvisi
+                  and err.count("tu> ") == 6,
+                  "C6 conversazione piena, contesto %d: avvisi attesi %d"
+                  % (contesto, avvisi), err[-300:])
     for nome, arg in (("testo insieme a --chat", ["ciao"]),
                       ("-c 0", ["-c", "0"]),
                       ("opzione di M5", ["--speciali"])):
