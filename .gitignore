@@ -10,3 +10,8 @@ __pycache__/
 # pesi e dati dei modelli: mai nel repo
 *.safetensors
 *.gguf
+
+# ambiente locale pinnato: mai nel repo
+weights/
+.venv/
+tools/

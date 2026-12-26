@@ -1,0 +1,13 @@
+{
+  "criterio": "8 prompt brevi in inglese, ASCII puro, fissati una volta per tutte: coprono tipi diversi di richiesta (domanda fattuale, traduzione, aritmetica su numeri nel testo, codice, senso comune, spiegazione, elenco, completamento di frase incompleta). Nessun emoji ne' caratteri fuori ASCII: il gate caratteri e' una whitelist. Lunghezza contained: ogni prompt sta in pochi token.",
+  "prompt": [
+    "What is the capital of France?",
+    "Translate 'hello' into Italian.",
+    "There are 3 apples and 4 oranges on the table. How many fruits are there in total?",
+    "Write a Python function that adds two numbers.",
+    "If it is raining outside, what should you bring with you?",
+    "Explain why the sky is blue in one sentence.",
+    "List two primary colors.",
+    "The opposite of hot is"
+  ]
+}

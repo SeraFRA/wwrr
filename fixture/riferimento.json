@@ -1,0 +1,381 @@
+{
+  "modello": "Qwen/Qwen2.5-0.5B",
+  "revision": "060db6499f32faf8b98477b0a26969ef7d8b9987",
+  "riferimento": {
+    "transformers": "5.27.1",
+    "torch": "2.16.0+cpu",
+    "python": "3.12.16",
+    "dtype": "float32",
+    "device": "cpu"
+  },
+  "estratto": "top-5 logits sulla sola posizione del next token (ultima posizione della sequenza), con id e testo; piu' top-1 id+testo e input_ids del prompt. I logits completi (151936 per posizione) non sono salvati: dimensione contenuta, dichiarato.",
+  "topk": 5,
+  "prompt": [
+    {
+      "testo": "What is the capital of France?",
+      "input_ids": [
+        3838,
+        374,
+        279,
+        6722,
+        315,
+        9625,
+        30
+      ],
+      "top1": {
+        "id": 576,
+        "testo": " The"
+      },
+      "top5": [
+        {
+          "id": 576,
+          "testo": " The",
+          "logit": 17.07245635986328
+        },
+        {
+          "id": 9625,
+          "testo": " France",
+          "logit": 15.600044250488281
+        },
+        {
+          "id": 3555,
+          "testo": " What",
+          "logit": 15.316116333007812
+        },
+        {
+          "id": 220,
+          "testo": " ",
+          "logit": 14.831332206726074
+        },
+        {
+          "id": 2585,
+          "testo": " How",
+          "logit": 14.685919761657715
+        }
+      ]
+    },
+    {
+      "testo": "Translate 'hello' into Italian.",
+      "input_ids": [
+        27473,
+        364,
+        14990,
+        6,
+        1119,
+        14811,
+        13
+      ],
+      "top1": {
+        "id": 21927,
+        "testo": " Hello"
+      },
+      "top5": [
+        {
+          "id": 21927,
+          "testo": " Hello",
+          "logit": 13.57938289642334
+        },
+        {
+          "id": 23811,
+          "testo": " hello",
+          "logit": 12.482922554016113
+        },
+        {
+          "id": 330,
+          "testo": " \"",
+          "logit": 12.446590423583984
+        },
+        {
+          "id": 364,
+          "testo": " '",
+          "logit": 12.416547775268555
+        },
+        {
+          "id": 472,
+          "testo": " H",
+          "logit": 12.338275909423828
+        }
+      ]
+    },
+    {
+      "testo": "There are 3 apples and 4 oranges on the table. How many fruits are there in total?",
+      "input_ids": [
+        3862,
+        525,
+        220,
+        18,
+        40676,
+        323,
+        220,
+        19,
+        84038,
+        389,
+        279,
+        1965,
+        13,
+        2585,
+        1657,
+        25322,
+        525,
+        1052,
+        304,
+        2790,
+        30
+      ],
+      "top1": {
+        "id": 2014,
+        "testo": " To"
+      },
+      "top5": [
+        {
+          "id": 2014,
+          "testo": " To",
+          "logit": 19.126270294189453
+        },
+        {
+          "id": 2619,
+          "testo": " There",
+          "logit": 16.9637393951416
+        },
+        {
+          "id": 576,
+          "testo": " The",
+          "logit": 16.704730987548828
+        },
+        {
+          "id": 1416,
+          "testo": " If",
+          "logit": 16.295387268066406
+        },
+        {
+          "id": 715,
+          "testo": " \n",
+          "logit": 15.645956039428711
+        }
+      ]
+    },
+    {
+      "testo": "Write a Python function that adds two numbers.",
+      "input_ids": [
+        7985,
+        264,
+        13027,
+        729,
+        429,
+        11367,
+        1378,
+        5109,
+        13
+      ],
+      "top1": {
+        "id": 707,
+        "testo": " def"
+      },
+      "top5": [
+        {
+          "id": 707,
+          "testo": " def",
+          "logit": 21.347305297851562
+        },
+        {
+          "id": 576,
+          "testo": " The",
+          "logit": 20.32752227783203
+        },
+        {
+          "id": 4354,
+          "testo": " However",
+          "logit": 19.058996200561523
+        },
+        {
+          "id": 22406,
+          "testo": " Additionally",
+          "logit": 18.87744903564453
+        },
+        {
+          "id": 671,
+          "testo": " #",
+          "logit": 18.574003219604492
+        }
+      ]
+    },
+    {
+      "testo": "If it is raining outside, what should you bring with you?",
+      "input_ids": [
+        2679,
+        432,
+        374,
+        83253,
+        4889,
+        11,
+        1128,
+        1265,
+        498,
+        4446,
+        448,
+        498,
+        30
+      ],
+      "top1": {
+        "id": 220,
+        "testo": " "
+      },
+      "top5": [
+        {
+          "id": 220,
+          "testo": " ",
+          "logit": 16.813243865966797
+        },
+        {
+          "id": 14566,
+          "testo": " Options",
+          "logit": 16.603050231933594
+        },
+        {
+          "id": 22201,
+          "testo": " Choose",
+          "logit": 16.399513244628906
+        },
+        {
+          "id": 362,
+          "testo": " A",
+          "logit": 15.65134334564209
+        },
+        {
+          "id": 1416,
+          "testo": " If",
+          "logit": 14.605839729309082
+        }
+      ]
+    },
+    {
+      "testo": "Explain why the sky is blue in one sentence.",
+      "input_ids": [
+        840,
+        20772,
+        3170,
+        279,
+        12884,
+        374,
+        6303,
+        304,
+        825,
+        11652,
+        13
+      ],
+      "top1": {
+        "id": 576,
+        "testo": " The"
+      },
+      "top5": [
+        {
+          "id": 576,
+          "testo": " The",
+          "logit": 18.146806716918945
+        },
+        {
+          "id": 9211,
+          "testo": " Because",
+          "logit": 14.975606918334961
+        },
+        {
+          "id": 8697,
+          "testo": " Blue",
+          "logit": 14.829920768737793
+        },
+        {
+          "id": 362,
+          "testo": " A",
+          "logit": 14.807117462158203
+        },
+        {
+          "id": 1084,
+          "testo": " It",
+          "logit": 14.387929916381836
+        }
+      ]
+    },
+    {
+      "testo": "List two primary colors.",
+      "input_ids": [
+        852,
+        1378,
+        6028,
+        7987,
+        13
+      ],
+      "top1": {
+        "id": 9043,
+        "testo": " Two"
+      },
+      "top5": [
+        {
+          "id": 9043,
+          "testo": " Two",
+          "logit": 16.70261573791504
+        },
+        {
+          "id": 3731,
+          "testo": " Red",
+          "logit": 16.534738540649414
+        },
+        {
+          "id": 576,
+          "testo": " The",
+          "logit": 16.35025978088379
+        },
+        {
+          "id": 14513,
+          "testo": " Three",
+          "logit": 15.67428970336914
+        },
+        {
+          "id": 8697,
+          "testo": " Blue",
+          "logit": 14.902976036071777
+        }
+      ]
+    },
+    {
+      "testo": "The opposite of hot is",
+      "input_ids": [
+        785,
+        14002,
+        315,
+        4017,
+        374
+      ],
+      "top1": {
+        "id": 1304,
+        "testo": " __"
+      },
+      "top5": [
+        {
+          "id": 1304,
+          "testo": " __",
+          "logit": 19.534156799316406
+        },
+        {
+          "id": 30743,
+          "testo": " ____",
+          "logit": 18.67767333984375
+        },
+        {
+          "id": 198,
+          "testo": "\n",
+          "logit": 18.5628662109375
+        },
+        {
+          "id": 32671,
+          "testo": " ______",
+          "logit": 18.540164947509766
+        },
+        {
+          "id": 9255,
+          "testo": " cold",
+          "logit": 18.399009704589844
+        }
+      ]
+    }
+  ]
+}
