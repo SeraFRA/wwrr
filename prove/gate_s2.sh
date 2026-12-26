@@ -12,7 +12,7 @@ set -u
 cd "$(dirname "$0")/.."
 PY="${PYTHON:-python}"
 MUT="${1:-/c/tmp/wwrr-m2-mutanti}"
-CFLAGS="-Wall -Wextra -Wpedantic -Werror -std=c11 -O2"
+CFLAGS="-Wall -Wextra -Wpedantic -Werror -std=c11 -O3"  # -O2 fino a M3; -O3 da M4 (docs/M4.md)
 case "$(uname -s)" in
     MINGW*|MSYS*|CYGWIN*) LPSAPI="-lpsapi" ;;  # picco RSS nel banco (dichiarato)
     *) LPSAPI="" ;;

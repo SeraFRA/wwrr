@@ -18,7 +18,8 @@
  *     (rifiuto ad alta voce se l'invariante si rompe);
  *   - richiede 1 <= n_prompt <= c->ws_chunk e n_prompt+n_tokens <= c->cap
  *     (rifiuto ad alta voce altrimenti);
- *   - i tempi sono CPU (clock(), single-thread): t_prefill_s copre il
+ *   - i tempi vengono da clock(): tempo REALE su Windows (la CRT Microsoft
+ *     non segue l'ISO C), tempo di CPU su Linux. t_prefill_s copre il
  *     solo prefill del prompt; t_decode_s copre la fase di decoding,
  *     dal fine prefill all'emissione del token N (N argmax +
  *     (N-1) forward di un token). ENTRAMBI riportati, come chiede
@@ -37,8 +38,8 @@
 #include <stdint.h>
 
 typedef struct {
-    double t_prefill_s;       /* secondi CPU del prefill del prompt */
-    double t_decode_s;        /* secondi CPU della fase di decoding */
+    double t_prefill_s;       /* secondi (clock()) del prefill */
+    double t_decode_s;        /* secondi (clock()) del decoding */
     size_t n_prefill;         /* token del prompt prefillati */
     size_t n_forward_decode;  /* forward di un token nella fase di decoding */
 } dec_times;

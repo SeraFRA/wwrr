@@ -16,7 +16,7 @@
  *     RMSNorm pre-MLP, SwiGLU, residual) -> RMSNorm finale -> lm head
  *     Tied (riusa embed_tokens.weight: non esiste un tensore lm_head) ->
  *     logits sulla posizione del next token (ultima). Accumulo SEMPRE
- *     in fp32, ordine sequenziale deterministico.
+ *     in fp32, ordine deterministico (a corsie nel matmul: dot.h, M4).
  *
  * Architettura implementata: Qwen2, come la transformers 5.27.1 PINNATA
  * (verificato sulla sorgente installata del venv e con

@@ -378,3 +378,24 @@ dovrebbe evitare di pubblicare numeri belli ma senza senso.
 scritto come path POSIX («/c/tmp/...») fa scrivere a Python Windows in
 `C:\c\tmp\...` (path radicato sul drive corrente); solo dump grezzi,
 nessun numero toccato. Fix: path Windows esplicito.
+
+## 2026-12-26 — M4 — `clock()` su Windows non misura il tempo di CPU
+
+**Dove viveva**: `src/decode.h`, `docs/M3.md` sez. 2 e 4, e i commenti dei
+banchi.
+
+**Il bug**. I tempi di M2 e M3 sono dichiarati «secondi CPU». Lo dice lo
+standard C, ma la libreria di Microsoft no: la sua documentazione scrive che
+`clock()` restituisce il tempo reale passato dall'avvio del processo e che
+in questo non segue l'ISO C. Le misure sono state fatte su Windows.
+
+**Impatto**. I numeri restano veri, ma sono tempi reali: un altro programma
+che occupa il processore li peggiora. Puo' spiegare una parte
+dell'escursione di ~1,6 volte vista in M3; quanta, non e' stato misurato.
+
+**Come si e' visto**: rileggendo il codice prima di M4 e controllando la
+documentazione di Microsoft. Nessun gate l'avrebbe preso.
+
+**Il fix**: etichette corrette in `src/decode.h` e in `docs/M3.md`. In M4 le
+misure si alternano nella stessa sessione, tre giri, e se i giri differiscono
+di oltre 1,25 volte il risultato e' «non conclusivo».

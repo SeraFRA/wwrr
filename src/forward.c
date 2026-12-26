@@ -6,7 +6,8 @@
  * Note numeriche (dichiarate):
  *   - conversione BF16->fp32 ESATTA: shift di 16 bit (BF16 e' il troncamento
  *     degli 16 bit alti di fp32; lo shift ricostruisce il fp32 esatto);
- *   - ordine di accumulo sequenziale deterministico everywhere (mai
+ *   - ordine di accumulo deterministico e dichiarato (nel matmul e' quello a
+ *     corsie di dot.h, da M4; altrove sequenziale; mai
  *     -ffast-math): torch usa i matmul di libreria con ordine proprio, il
  *     delta atteso e' ~1e-5..1e-3 sui logits, molto sotto la soglia S2=0,1
  *     (il gate la verifica coi numeri, non con questa stima);
@@ -17,6 +18,7 @@
 
 #include "forward.h"
 
+#include "dot.h"
 #include "json_min.h"
 
 #include <math.h>
@@ -409,7 +411,8 @@ void fw_model_unload(fw_model *m)
  * W e' BF16 row-major [rows, cols]; x e out sono fp32 [seq, ...].
  * La conversione BF16->fp32 avviene A BLOCCHI di FW_BLOCK elementi dentro
  * lo scratch riutilizzabile; ogni riga di peso e' streammata UNA volta per
- * tutte le posizioni. Ordine di accumulo: j crescente, sequenziale. */
+ * tutte le posizioni. Ordine di accumulo: blocchi j crescenti, e dentro il
+ * blocco quello a corsie dichiarato in dot.h (M4). */
 static void matmul_bf16_seq(const uint16_t *W, const uint16_t *bias,
                             size_t rows, size_t cols,
                             const float *x, size_t seq, float *out,
@@ -427,12 +430,7 @@ static void matmul_bf16_seq(const uint16_t *W, const uint16_t *bias,
                 scratch[k] = bf16_to_f32(wrow[j + k]);
             }
             for (p = 0; p < seq; p++) {
-                const float *xp = x + p * cols + j;
-                float s = acc[p];
-                for (k = 0; k < n; k++) {
-                    s += scratch[k] * xp[k];
-                }
-                acc[p] = s;
+                acc[p] += fw_dot(scratch, x + p * cols + j, n);
             }
         }
         {
