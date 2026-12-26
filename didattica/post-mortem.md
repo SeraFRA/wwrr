@@ -107,3 +107,120 @@ trappole catturate a tavolino valgono più di otto run di debug»).
 - **Parser JSON**: chiavi duplicate non rilevate (vince la prima),
   `\uXXXX` solo per codice < 0x80, profondità max 32, header max 100 MiB:
   tutti i limiti in testa a `src/safetensors.c`.
+
+---
+
+## 2026-12-26 — M2 — Heap overflow nel workspace del forward: un conto di buffer sbagliato
+
+**Dove viveva**: `src/forward.c`, `fw_forward`, formula di `nfloats`
+(dimensione del workspace delle attivazioni).
+
+**Il bug**. Il workspace e' un solo `malloc` tagliato in buffer con una
+macro `CARVE`. La formula allocava `seq*(2*H + 2*QD + 2*KVD + 2*I + 2*D + 2) + H`
+ma i buffer di dimensione `seq*H` sono **tre** (x, xnorm, proj), non due:
+mancava all'appello un intero buffer `seq*H` (per seq=7: 6.272 float =
+~25 KB). Il `carve` scriveva oltre la fine del blocco heap durante il
+primo forward.
+
+**Come si e' visto**. Nel build `-O2` il processo moriva con SIGSEGV senza
+output (buffering pieno perso nel crash); nel build `-O0 -g` sotto gdb il
+heap validator di Windows (`RtlValidateHeap`) segnalava
+«Heap block ... modified ... past requested size of 5e838» — e 0x5e838 =
+387.128 byte e' ESATTAMENTE la dimensione del workspace calcolata con la
+formula sbagliata: il numero nel messaggio di errore era la prova del
+conto errato. Backtrace: corruzione emersa al `free(ws)` di `fw_forward`.
+
+**Il fix** (commit `00513bc`, lo stesso che introduce il file: il bug e'
+stato catturato durante lo shakedown, prima del commit):
+
+- formula corretta in `seq*(3*H + 2*QD + 2*KVD + 2*I + 2*D + 2) + H`, con
+  il conto dei buffer scritto in commento;
+- **invariante runtime**: dopo il `carve`, `if (off != nfloats)` rifiuta
+  ad alta voce («bug di progetto») invece di scrivere oltre — un conteggio
+  sbagliato non puo' piu' diventare un overflow silenzioso;
+- controllo anti-overflow grossolano sulla moltiplicazione.
+
+**Lezione**: un workspace «a mano» con macro di carve e' un derivato senza
+gate finche' nessun controllo verifica che la somma delle parti uguagli il
+totale. L'invariante `off == nfloats` e' il gate di quel derivato.
+
+## 2026-12-26 — M2 — Stack overflow in `main` del banco: EXIT 127 senza nessun output
+
+**Dove viveva**: `prove/prova_forward.c`, `main`, dichiarazione
+`rif_prompt prompts[RIF_MAX_PROMPTS]` (64 prompt × `int64_t ids[4096]`
+ciascuno ≈ **2,2 MB** di frame dello stack).
+
+**Il bug**. Lo stack di default di Windows ha reserve ~1 MB: il frame di
+`main` superava la reserve e il processo moriva **prima di eseguire
+main** — nessun output, nemmeno il messaggio d'uso. Bash riportava EXIT
+127 (che qui NON era «command not found»: era il mapping di uno stato di
+crash di Windows), fuorviando la diagnosi verso una DLL mancante.
+
+**Come si e' visto**. `ldd` mostrava solo DLL di sistema, un programma
+minimo con `clock()` girava, il loader M1 girava: la differenza era la
+size del frame. Conferma empirica: spostato l'array in storage statico,
+il processo partiva all'istante.
+
+**Il fix** (commit `00513bc`): `static rif_prompt prompts[RIF_MAX_PROMPTS]`
+(BSS, ~2 MB) con commento che dichiara il perche'; i buffer grandi
+(logits, workspace del forward) erano gia' su heap.
+
+**Lezione**: su Windows «EXIT 127 senza output» non significa necessariamente
+DLL mancante; e un array locale grande in `main` e' una bomba a orologeria
+che esplode prima del primo `printf` — quindi senza traccia.
+
+## 2026-12-26 — M2 — Use-after-free dell'arena JSON nel banco S2
+
+**Dove viveva**: `prove/prova_forward.c`, `parse_riferimento`.
+
+**Il bug**. La funzione parsava `fixture/riferimento.json` in un'arena
+locale e la liberava prima di ritornare (`jm_arena_free` nel ramo
+`fine:`), ma i puntatori `testo`/`top1_testo`/`top5_testo` dei prompt
+ritornati puntavano **dentro** l'arena. Risultato: la tabella del gate
+stampava spazzatura al posto dei testi dei prompt (caratteri a caso) —
+un use-after-free visibile solo nell'output, non un crash.
+
+**Il fix** (commit `00513bc`): l'arena e' del **chiamante**
+(`jm_arena ar_rif` in `main`), `parse_riferimento` la riceve come
+parametro e NON la libera; `main` la libera a OGNI uscita dopo il
+parsing. Il commento in testa alla funzione dichiara il contratto di
+vita delle stringhe.
+
+**Lezione**: chi restituisce puntatori dentro un'arena deve dichiarare
+chi possiede l'arena e quando muore; «libera tutto prima di ritornare» e'
+corretto solo se niente di cio' che ritorni vive nell'arena.
+
+## 2026-12-26 — M2 — Due bug nello strumento di sonda (catturati al primo run)
+
+**Dove viveva**: `strumenti/sonda_m2.py` (strumento di misura/debug
+dichiarato, non parte del gate).
+
+1. **Shadowing di `out`**: la variabile `out` (Path della directory di
+   output) veniva riassegnata con `out = model(ids0)` (l'output del
+   modello) → `TypeError: unsupported operand ... CausalLMOutputWithPast
+   and 'str'` al primo dump. Fix: rinominata in `model_out`.
+2. **Tensore fuori `no_grad`**: `norm_last` calcolato fuori dal blocco
+   `torch.no_grad()` → `RuntimeError: Can't call numpy() on Tensor that
+   requires grad` al dump. Fix: `t.detach()` within `dump()`.
+
+Entrambi catturati da eccezioni Python **al primo run**, prima che
+producessero un solo numero: nessun dato sbagliato e' mai stato guardato.
+Fix nel commit `00513bc`. Registrati lo stesso: la credibilità si paga in
+post mortem, anche per gli strumenti.
+
+## 2026-12-26 — M2 — Trappole catturate a tavolino (in revisione, prima della compilazione)
+
+Come in M1, non sono bug visti da un gate: sono trappole prese nella
+rilettura del codice appena scritto.
+
+1. **Identificatore `j-id`** con il trattino in `prova_forward.c`
+   (errore di compilazione certo), preso in rilettura.
+2. **Sign-compare** `fallimenti > 0u` con `fallimenti` int: preso da
+   `-Werror` alla prima compilazione del banco.
+3. **Invasioni di alfabeto nei commenti** — esattamente il motivo per cui
+   il gate caratteri e' una WHITELIST: in `forward.c` era sfuggito
+   «attese» scritto in **Devanagari**, in `forward.h` «kepala»
+   (indonesiano) al posto di «head», in `json_min.c` un carattere
+   **cinese** in un messaggio d'errore. Intercettati dal gate caratteri
+   perl e dalla rilettura prima di ogni commit; corretti. Il gate e'
+   passato PULITO su tutti i file prima di ogni commit di M2.
