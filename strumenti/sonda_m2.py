@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM
 
 RADICE = Path(__file__).resolve().parent.parent
 WEIGHTS = RADICE / "weights"
@@ -86,8 +86,6 @@ def main() -> int:
     print("head_dim =", attn0.head_dim, "| num_key_value_groups =",
           attn0.num_key_value_groups, "| scaling =", attn0.scaling)
     print("rope_theta =", cfg.rope_theta if hasattr(cfg, "rope_theta") else cfg.rope_parameters)
-
-    tokenizer = AutoTokenizer.from_pretrained(WEIGHTS, local_files_only=True)
 
     delta_default = 0.0
     top1_ok = 0
