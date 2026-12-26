@@ -10,8 +10,10 @@
  * LIMITI DICHIARATI (in testa, non si scoprono in produzione):
  *   - oggetti, array, stringhe, numeri, true/false/null. Nient'altro.
  *   - profondita' massima 32 livelli (JM_MAX_DEPTH): oltre, rifiuto.
- *   - stringhe: escape \" \\ \/ \b \f \n \r \t e \uXXXX solo per codice
- *     < 0x80; \u sopra 0x7F e caratteri di controllo non escapati: rifiuto.
+ *   - stringhe: tutti gli escape JSON; \uXXXX diventa UTF-8, coppie
+ *     surrogate comprese (da M5, codice preso da ddbb). Rifiuto per surrogati
+ *     spaiati, \u0000 e caratteri di controllo non escapati. I byte >= 0x80
+ *     passano come sono: chi vuole UTF-8 valido lo controlla.
  *   - numeri: grammatica JSON completa letta come double; dove serve un
  *     intero si controlla is_int (nessun '.', nessun esponente) e il range
  *     int64. Un numero frazionario li' e' rifiuto.

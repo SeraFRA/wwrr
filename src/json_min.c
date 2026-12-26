@@ -121,6 +121,31 @@ static int hex4(jm_parser *p, unsigned *out)
     return 0;
 }
 
+/* Codice -> UTF-8 (da ddbb, json.c, accedi_utf8). Ritorna i byte scritti. */
+static size_t scrivi_utf8(char *o, unsigned cp)
+{
+    if (cp < 0x80u) {
+        o[0] = (char)cp;
+        return 1u;
+    }
+    if (cp < 0x800u) {
+        o[0] = (char)(0xC0u | (cp >> 6));
+        o[1] = (char)(0x80u | (cp & 0x3Fu));
+        return 2u;
+    }
+    if (cp < 0x10000u) {
+        o[0] = (char)(0xE0u | (cp >> 12));
+        o[1] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+        o[2] = (char)(0x80u | (cp & 0x3Fu));
+        return 3u;
+    }
+    o[0] = (char)(0xF0u | (cp >> 18));
+    o[1] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
+    o[2] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+    o[3] = (char)(0x80u | (cp & 0x3Fu));
+    return 4u;
+}
+
 /* Parsa una stringa JSON (il cursore e' sul '"' iniziale). Ritorna la
  * stringa decodificata in arena, o NULL con err compilato. */
 static char *parse_string(jm_parser *p)
@@ -134,7 +159,16 @@ static char *parse_string(jm_parser *p)
         return NULL;
     }
     p->cur++;
-    cap = (size_t)(p->end - p->cur) + 1u; /* limite superiore della decodifica */
+    /* Spazio: la distanza dalla virgoletta che chiude (nessun escape si
+     * allunga decodificandosi). Fino a M4 qui si riservava tutto il resto del
+     * documento, per OGNI stringa: 243 KB di JSON occupavano 2 GB (V1). */
+    {
+        const char *q = p->cur;
+        while (q < p->end && *q != '"') {
+            q += (*q == '\\' && p->end - q > 1) ? 2 : 1;
+        }
+        cap = (size_t)(q - p->cur) + 1u;
+    }
     out = (char *)jm_ar_alloc(p->ar, cap);
     if (out == NULL) {
         perr(p, "memoria esaurita");
@@ -163,11 +197,31 @@ static char *parse_string(jm_parser *p)
                 if (hex4(p, &code) != 0) {
                     return NULL;
                 }
-                if (code > 0x7Fu) {
-                    perr(p, "escape \\u sopra 0x7F: fuori dal supporto dichiarato");
+                if (code == 0u) {
+                    perr(p, "escape \\u0000: la stringa verrebbe troncata");
                     return NULL;
                 }
-                out[n++] = (char)code;
+                if (code >= 0xD800u && code <= 0xDBFFu) {
+                    unsigned bassa;
+                    if (p->end - p->cur < 2 || p->cur[0] != '\\' ||
+                        p->cur[1] != 'u') {
+                        perr(p, "surrogato alto spaiato");
+                        return NULL;
+                    }
+                    p->cur += 2;
+                    if (hex4(p, &bassa) != 0) {
+                        return NULL;
+                    }
+                    if (bassa < 0xDC00u || bassa > 0xDFFFu) {
+                        perr(p, "surrogato alto spaiato");
+                        return NULL;
+                    }
+                    code = 0x10000u + ((code - 0xD800u) << 10) + (bassa - 0xDC00u);
+                } else if (code >= 0xDC00u && code <= 0xDFFFu) {
+                    perr(p, "surrogato basso spaiato");
+                    return NULL;
+                }
+                n += scrivi_utf8(out + n, code);
                 break;
             }
             default:
@@ -213,6 +267,11 @@ static jm_val *parse_number(jm_parser *p)
 
     if (p->cur < p->end && *p->cur == '-') {
         p->cur++;
+    }
+    if (p->end - p->cur > 1 && p->cur[0] == '0' && p->cur[1] >= '0' &&
+        p->cur[1] <= '9') {
+        perr(p, "numero malformato: zero iniziale");
+        return NULL;
     }
     if (scan_digits(p) != 0) {
         perr(p, "numero malformato: mancano le cifre intere");
