@@ -219,8 +219,109 @@ rilettura del codice appena scritto.
    `-Werror` alla prima compilazione del banco.
 3. **Invasioni di alfabeto nei commenti** — esattamente il motivo per cui
    il gate caratteri e' una WHITELIST: in `forward.c` era sfuggito
-   «attese» scritto in **Devanagari**, in `forward.h` «kepala»
+   «attese» scritto in **Devanagari**, in `forward.h` «kepala"
    (indonesiano) al posto di «head», in `json_min.c` un carattere
    **cinese** in un messaggio d'errore. Intercettati dal gate caratteri
    perl e dalla rilettura prima di ogni commit; corretti. Il gate e'
    passato PULITO su tutti i file prima di ogni commit di M2.
+
+---
+
+## 2026-12-26 — M3 — Invasione di alfabeto in un commento di `src/decode.h` (catturata in revisione)
+
+**Dove viveva**: `src/decode.h`, commento del prototipo `dec_greedy`.
+
+**Il bug**. Nella prima stesura il commento conteneva due caratteri
+**cinesi** al posto di «riceve» e un frammento di ragionamento rimasto
+nel testo («se non NULL... no: tm DEVE essere valido»). Esattamente la
+trappola per cui il gate caratteri e' una WHITELIST: alfabeto che non
+c'entra nell'italiano del codice che altri leggono.
+
+**Come si e' visto**: nella rilettura del file appena scritto, **prima
+di compilare** (le trappole catturate a tavolino si contano, come in
+M1/M2); il gate caratteri perl l'avrebbe intercettata a ogni commit.
+
+**Il fix** (commit `ebbb2f5`, lo stesso che introduce il file: catturata
+prima del commit): commento riscritto in italiano pulito. Nessun numero
+prodotto col testo sbagliato.
+
+## 2026-12-26 — M3 — Il runner stampava «EXIT=0» per mutanti rossi: `$?` catturato dopo il `fi`
+
+**Dove viveva**: `prove/gate_m3.sh`, loop dei mutanti (passo 4/6).
+
+**Il bug**. Il codice catturava il codice di uscita del mutante DOPO il
+blocco `if ... fi`:
+
+```bash
+if "$d/prova_decode.exe" ... ; then
+    echo "VERDE -> GATE ROSSO"; fail=1; continue
+fi
+rc=$?     # qui $? vale 0: e' lo stato del `if` stesso, non del mutante
+```
+
+In bash un `if` con condizione falsa e senza `else` ritorna 0: il log
+del primo run stampava «MUTANTE rope_pos_sbagliata: EXIT=0 (rosso
+atteso)» mentre l'output del mutante, nello stesso log, diceva «ESITO
+M3: ROSSO ... EXIT 1». Un **numero falso nel log del gate** — esattamente
+cio' che il metodo vieta («numeri solo da esecuzioni vere»).
+
+**Come si e' visto**: leggendo l'output del run (lezione M1: l'output
+del banco e' parte del gate, non un dettaglio) — la riga del runner
+contraddiceva la riga del banco sottostante.
+
+**Impatto**: il verdetto del gate NON era sbagliato (il ramo «mutante
+verde» settava `fail=1` comunque, e le firme si verificavano sul testo
+dell'output), ma il codice di uscita stampato mentiva.
+
+**Il fix** (commit `0d570ba`): cattura dentro il ramo `else`, dove `$?`
+e' ancora lo stato del comando in condizione — lo stesso idioma gia'
+usato da `prove/gate_s2.sh`. Verificato nel run canonico successivo:
+«MUTANTE ... EXIT=1 (rosso atteso)».
+
+**Lezione**: in bash `$?` va letto nel ramo giusto; e un log che si
+contraddice da solo e' un bug da prendere sul serio quanto un gate
+rosso.
+
+## 2026-12-26 — M3 — Le ancore del generatore di mutanti M2 sono diventate ambigue con l'aggiunta M3
+
+**Dove viveva**: `strumenti/crea_mutanti_m2.py`, ancora del mutante
+`residual_mancante`.
+
+**Il bug**. L'ancora (le due righe `matmul_bf16_seq(L->o_w, ...)` +
+`add_inplace(x, proj, seq * H)`) occorrenza una volta in M2; in M3
+`fw_forward_cached` ripete **volontariamente** quelle righe (stessa
+numerica del prefill, verificata bit-identica dal gate [M3.2]). Il
+generatore M2 asserisce occorrenza unica su tutto il file: con due
+occorrenze refusava la creazione e `prove/gate_s2.sh` andava ROSSO
+(«CREAZIONE MUTANTI FALLITA») — un gate rosso per un motivo di
+**strumento**, non di numerica.
+
+**Come si e' visto**: dal passo delle regressioni del run canonico di
+`prove/gate_m3.sh` («gate S2: ROSSO»). Aprendo il log S2: il banco M2
+sul codice vero era **verde** (8/8 top-1, delta max 3.8147e-05 —
+identico al valore di M2: prova che la refactor
+`rope_tabelle`→`rope_tabelle_da` e' numericamente identica); il rosso
+veniva solo dal generatore di mutanti.
+
+**Il fix** (commit `0d570ba`): le ancore si applicano alla sola regione
+M2 di `src/forward.c` (prima del banner della sezione M3; marker
+dichiarato nello strumento, refusal ad alta voce se il marker manca).
+Verificato nel run canonico successivo: gate S2 VERDE con i tre mutanti
+M2 di nuovo rossi per i motivi dichiarati.
+
+**Lezione**: un'ancora di patch e' un derivato del sorgente — quando il
+sorgente cresce, le ancore vanno circoscritte per regione/funzione, non
+lasciate globali «perche' prima erano uniche».
+
+## 2026-12-26 — M3 — Limiti dichiarati di M3 (non bug, ma stato onesto del capitolo)
+
+- **S3 non misurato**: non esiste un GGUF ufficiale del modello base
+  Qwen2.5-0.5B (verificato via API HF); come prescrive il task, il
+  limite e' dichiarato in `docs/AMBIENTE.md` sez. 5-bis con la procedura
+  di completamento proposta e verificata come fattibilita' (non usata
+  per misure). Nessun numero S3 inventato; `prove/gate_m3.sh` esce
+  INCOMPLETO (EXIT 2) finche' S3 non viene misurato.
+- Il riferimento di generazione usa l'API `past_key_values` deprecata
+  della transformers pinnata 5.27.1 (FutureWarning, rimozione annunciata
+  in 5.40): ancora pienamente funzionante nella versione pinnata,
+  dichiarato in `docs/M3.md`.

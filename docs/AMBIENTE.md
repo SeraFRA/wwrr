@@ -98,6 +98,62 @@ CPU); versioni lette con `python -c "import transformers, torch; ..."`:
 - Per S3 (M3): baseline a **1 thread** (`-t 1`), per parità di perimetro
   con la slice single-thread, come preregistrato in DESIGN.md.
 
+## 5-bis. GGUF per la baseline S3 (M3) — limite dichiarato e procedura proposta
+
+*Rilievo del 2026-12-26.*
+
+- **Limite (dichiarato, come prescrive il task M3 per questo caso)**: non
+  esiste su HF un GGUF **ufficiale** del modello base `Qwen/Qwen2.5-0.5B`.
+  Verificato via API HF il 2026-12-26: nell'org `Qwen` esiste solo
+  `Qwen/Qwen2.5-0.5B-Instruct-GGUF`, che e' il modello **instruct**
+  (pesi diversi dal nostro base pinnato: la sua variante fp16
+  `qwen2.5-0.5b-instruct-fp16.gguf` non e' il nostro modello). I GGUF del
+  base model presenti su HF sono di terze parti (QuantFactory,
+  mradermacher, ...), non ufficiali: non usati.
+- **Conseguenza**: in M3 la misura **S3 non e' stata eseguita** (nessun
+  numero inventato). Il gate S3 resta aperto: `prove/gate_m3.sh` esce
+  INCOMPLETO (EXIT 2, diverso da 1 = soglia fallita) finche' S3 non
+  viene misurato o l'umano accetta formalmente il limite. I nostri tok/s
+  misurati stanno in `docs/M3.md`.
+- **Procedura proposta per completare S3** (eseguita come verifica di
+  fattibilita', **non usata per alcuna misura**, in attesa del via
+  dell'umano): convertire i NOSTRI pesi pinnati in GGUF **fp16** con il
+  converter ufficiale di llama.cpp tag **`b13721`** — la stessa release
+  del binary baseline (commit `9835ebd`, verificato con `git log` sul
+  clone `/c/tmp/llama-cpp-b13721`). Perche' fp16: parita' di precision
+  con il nostro BF16→fp32, nessuna quantizzazione (niente Q4, come
+  prescrive il task); la conversione BF16→fp16 risulta **esatta** su
+  tutti i pesi (verifica sotto).
+  - Comando (da `/c/tmp/llama-cpp-b13721`):
+    `PYTHONPATH="/c/tmp/llama-cpp-b13721/gguf-py:/c/tmp/wwrr-py-libs" /c/tmp/ddbb-venv/Scripts/python.exe convert_hf_to_gguf.py <repo>/weights --outfile <repo>/weights/qwen2.5-0.5b-fp16.gguf --outtype f16`
+  - Nota di procedura: `sentencepiece` e' installato in
+    `/c/tmp/wwrr-py-libs` (**mai** nel venv pinnato) solo perche' il
+    converter prova prima il cammino sentencepiece e, non trovando
+    `tokenizer.model` nel nostro snapshot, solleva `FileNotFoundError`
+    e ripiega su `_set_vocab_gpt2` (vocab.json + merges.txt, il formato
+    del nostro snapshot).
+  - Esito della verifica di fattibilita': file
+    `weights/qwen2.5-0.5b-fp16.gguf` (gitignored), **994.156.288 byte**,
+    sha256
+    `142b78f2836fa57fff979aa2d0729c88c66ea73a0a193a5d3242a3fb49117141`,
+    290 tensori. Il converter esporta i pesi in F16 e **norme e bias in
+    F32** (pratica ggml standard, qui dichiarata).
+  - **Parita' di precision verificata**
+    (`strumenti/verifica_precision_pesi.py`, lettura diretta del
+    safetensors pinnato): max |peso| = 214, **0** valori fuori dal range
+    fp16 (65504), **0** non finiti su 494.032.768 elementi → BF16→fp16
+    esatta ovunque (mantissa BF16 7 bit ≤ fp16 10 bit).
+  - **Parita' di tokenizzazione verificata**: `llama-tokenize.exe` sul
+    GGUF riproduce gli **stessi input_ids** del riferimento HF su tutti
+    gli 8 prompt (8/8, nessun BOS aggiunto): la disparita' dichiarata in
+    `docs/M3.md` («llama.cpp tokenizza il testo da se'») non si
+    manifesta su questa fixture.
+  - Per eseguire la misura S3 vera (dopo il via):
+    `WWRR_GGUF=weights/qwen2.5-0.5b-fp16.gguf bash prove/gate_m3.sh`
+    → `strumenti/misura_s3.py` scrive `prove/estratto_s3.tsv` (estratto
+    committato) ed esce != 0 se il mediano dei rapporti e' sotto la
+    soglia approvata del 20%.
+
 ## 6. Limiti dichiarati di M0
 
 - Nessun benchmark eseguito (S3 è M3): la baseline è scaricata, pinnata e
