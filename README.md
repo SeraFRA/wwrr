@@ -53,13 +53,13 @@ llama.cpp on the **same hardware** — and published even if we lose.
 
 ## Current state
 
-- Local git repo only. **The GitHub repo does not exist yet**: it will
-  be created only after the human reviews this README and the design
-  doc, and decides visibility, license and description.
-- License: **MIT**, copied from ddbb — the human's word is final.
-- The thresholds in docs/DESIGN.md are a **draft to approve**: they are
-  a commitment, fixed before the first line of code — not after the
-  first number.
+- The human reviewed this README and the design doc on 2026-12-26 and
+  approved the thresholds, the MIT license, the description and
+  **public** visibility: the GitHub repo is created with this state.
+- License: **MIT**, copied from ddbb and confirmed by the human on 2026-12-26.
+- The thresholds in docs/DESIGN.md are **preregistered and approved by
+  the human on 2026-12-26**: a commitment, fixed before the first line
+  of code — not after the first number.
 
 ## License
 

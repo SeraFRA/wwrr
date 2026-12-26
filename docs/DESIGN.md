@@ -1,8 +1,8 @@
 # DESIGN — wwrr: motore di inferenza C11 per SLM su CPU
 
 *Design doc della vertical slice. Stato: **scheletro, nessun codice
-ancora**. Le soglie in sezione (b) sono una **BOZZA preregistrata**
-(26-12-2026): si approvano prima del primo commit di codice e da quel
+ancora**. Le soglie in sezione (b) sono **preregistrate e APPROVATE dall'umano**
+(26-12-2026): approvate dall'umano prima del primo commit di codice e da quel
 momento sono un impegno — non si ritoccano dopo aver visto i numeri.
 Nessun numero qui è inventato: i numeri di ddbb citati in sezione (d)
 sono misure vere del suo spike 2, riportate con le riserve dichiarate.*
@@ -31,26 +31,26 @@ un decodatore greedy, in C11 puro.
   transformer → lm head → logits. Il contesto didattico non scusa
   finestre tagliate.
 
-## (b) Soglie preregistrate — BOZZA da approvare
+## (b) Soglie preregistrate — APPROVATE il 26-12-2026
 
 Regola madre (dal metodo, intatta): **stampare non è bloccare** — ogni
 soglia è un gate che esce con **EXIT != 0** quando non è rispettata; e
 **un numero scritto a mano è un derivato senza gate** — ogni numero
 pubblicato vive in un estratto committato che un gate ricalcola.
 
-| # | Soglia (BOZZA) | Gate |
+| # | Soglia (approvata) | Gate |
 |---|---|---|
 | S1 | **Loader**: numero di tensori caricati == numero di tensori dichiarati nell'header safetensors, shape corrispondenti; file troncato o corrotto rifiutato ad alta voce, non accettato in silenzio | EXIT != 0 |
-| S2 | **Correttezza del forward** contro riferimento **transformers** (stesso modello, versione pinnata in M0): top-1 del prossimo token **identico su tutti i prompt della fixture** (proposta bozza: 8 prompt brevi, fissati e committati in M0); tolleranza numerica dichiarata — proposta bozza: scostamento massimo assoluto sui logits ≤ 0,1 (nostri fp16 contro riferimento fp32; il valore definitivo si fissa col riferimento pinnato, PRIMA del codice) | EXIT != 0 |
-| S3 | **Velocità**: tok/s della slice (prompt breve + N token greedy, con N fissato nella fixture) contro **llama.cpp sulla STESSA macchina**, baseline dichiarata (proposta bozza: llama.cpp a 1 thread, `-t 1`, per parità di perimetro con la slice single-thread). Soglia bozza: **≥ 20% (1/5) dei tok/s della baseline**. **Publication obbligatoria anche in caso di sconfitta**: il rapporto si pubblica col suo estratto committato, verde o rosso che sia | EXIT != 0 + estratto committato ricalcolato da un gate |
+| S2 | **Correttezza del forward** contro riferimento **transformers** (stesso modello, versione pinnata in M0): top-1 del prossimo token **identico su tutti i prompt della fixture** (8 prompt brevi, fissati e committati in M0); tolleranza numerica dichiarata — scostamento massimo assoluto sui logits ≤ 0,1 (approvato) (nostri fp16 contro riferimento fp32; il valore definitivo si fissa col riferimento pinnato, PRIMA del codice) | EXIT != 0 |
+| S3 | **Velocità**: tok/s della slice (prompt breve + N token greedy, con N fissato nella fixture) contro **llama.cpp sulla STESSA macchina**, baseline dichiarata (llama.cpp a 1 thread, `-t 1`, per parità di perimetro con la slice single-thread). Soglia approvata: **≥ 20% (1/5) dei tok/s della baseline**. **Publication obbligatoria anche in caso di sconfitta**: il rapporto si pubblica col suo estratto committato, verde o rosso che sia | EXIT != 0 + estratto committato ricalcolato da un gate |
 | S4 | **Memoria**: picco RSS durante il forward ≤ 1,5× il peso dei parametri in fp16 (0,5B parametri × 2 byte ≈ 1 GB: aritmetica sul nome del modello, non una misura) | EXIT != 0 |
 
 Note di onestà:
 
 - **S3 è fissata prima di avere un solo tok/s di wwrr**: è
   preregistrazione, non pronostico. Se la slice perde, si pubblica la
-  sconfitta e si decide col numero in mano. Il 20% è una bozza: l'umano
-  può cambiarlo OGGI, non dopo la misura.
+  sconfitta e si decide col numero in mano. Il 20% è stato approvato dall'umano il 26-12-2026:
+  non si cambia dopo la misura.
 - Ogni misura **dichiara** modello di CPU, sistema operativo, compilatore,
   flag e versione del riferimento. Il confronto tok/s vale solo sullo
   **STESSO hardware**.
