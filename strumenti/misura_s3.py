@@ -82,7 +82,10 @@ from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent.parent
 SOGLIA = 0.20  # APPROVATA in docs/DESIGN.md sez. b: intoccabile
-RAW_DIR = Path("/c/tmp/wwrr-m3-llama-raw")
+# path Windows esplicito: un path POSIX («/c/tmp/...») passato a Python
+# Windows viene interpretato come radicato sul drive corrente (\c\tmp\...)
+# — bug visto nel run canonico, registrato in didattica/post-mortem.md
+RAW_DIR = Path("C:/tmp/wwrr-m3-llama-raw")
 
 RE_S3PROMPT = re.compile(
     r"^S3PROMPT\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d.]+)\s+(\d+)\s+(\d+)\s*$")
