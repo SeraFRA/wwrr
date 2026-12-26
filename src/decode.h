@@ -16,8 +16,8 @@
  *   - NESSUNA allocazione per token: usa solo la cache e il suo
  *     workspace; a OGNI passo verifica che c->ws non sia cambiato
  *     (rifiuto ad alta voce se l'invariante si rompe);
- *   - richiede 1 <= n_prompt <= c->ws_chunk e n_prompt+n_tokens <= c->cap
- *     (rifiuto ad alta voce altrimenti);
+ *   - richiede n_prompt >= 1 e n_prompt+n_tokens <= c->cap (rifiuto ad
+ *     alta voce altrimenti); un prompt oltre c->ws_chunk si legge a pezzi;
  *   - i tempi vengono da clock(): tempo REALE su Windows (la CRT Microsoft
  *     non segue l'ISO C), tempo di CPU su Linux. t_prefill_s copre il
  *     solo prefill del prompt; t_decode_s copre la fase di decoding,
@@ -27,6 +27,8 @@
  *
  * dec_flusso (M5) e' lo stesso ciclo, ma consegna ogni token appena scelto
  * e si ferma se chi chiama lo chiede. dec_greedy la usa: un solo ciclo.
+ * dec_continua (M6) e' quel ciclo: NON svuota la cache, legge i token nuovi
+ * dopo quelli gia' in cache e genera. Serve alla chat.
  *
  * Limiti dichiarati: lavora su id, il testo lo traduce tokenizer.h; solo
  * greedy; single-thread.
@@ -50,6 +52,16 @@ typedef struct {
 /* Riceve un token appena scelto. Un ritorno diverso da 0 ferma la
  * generazione: quel token non passa piu' dal modello. */
 typedef int (*dec_emetti)(void *ctx, int64_t id);
+
+/* Corregge i logits prima della scelta del token (es. penalita'). */
+typedef void (*dec_filtro)(void *ctx, float *logits, size_t n);
+
+/* Continua dalla cache com'e': legge `nuovi`, poi genera al massimo n_tokens
+ * token. `filtro` puo' essere NULL; filtro ed emetti ricevono lo stesso ctx.
+ * L'ultimo token consegnato a emetti NON e' in cache. */
+int dec_continua(fw_model *m, fw_kvcache *c, const int64_t *nuovi, size_t n_nuovi,
+                 size_t n_tokens, dec_filtro filtro, dec_emetti emetti, void *ctx,
+                 dec_times *tm, char *err, size_t errcap);
 
 /* Come dec_greedy, ma al massimo n_tokens token, consegnati a `emetti`. */
 int dec_flusso(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_prompt,

@@ -56,6 +56,9 @@ void tok_lista_libera(tok_lista *l);
  * esiste nel vocabolario. */
 const unsigned char *tok_byte(const tokenizer *t, int64_t id, size_t *len);
 
+/* Id del token aggiunto che si scrive esattamente cosi', -1 se non c'e'. */
+int64_t tok_speciale(const tokenizer *t, const char *contenuto);
+
 /*
  * Flusso: trasforma i byte dei token in testo stampabile man mano. Trattiene
  * i caratteri a meta' finche' non sono completi; un byte che non puo' far

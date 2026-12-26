@@ -9,13 +9,13 @@
 #include <stdio.h>
 #include <time.h>
 
-int dec_flusso(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_prompt,
-               size_t n_tokens, dec_emetti emetti, void *ctx, dec_times *tm,
-               char *err, size_t errcap)
+int dec_continua(fw_model *m, fw_kvcache *c, const int64_t *nuovi, size_t n_nuovi,
+                 size_t n_tokens, dec_filtro filtro, dec_emetti emetti, void *ctx,
+                 dec_times *tm, char *err, size_t errcap)
 {
     const fw_config *cfg = &m->cfg;
     size_t V = (size_t)cfg->vocab_size;
-    size_t t, k;
+    size_t t, k, fatti;
     float *ws0;
     clock_t t0, t1, t2;
 
@@ -30,35 +30,27 @@ int dec_flusso(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_promp
         snprintf(err, errcap, "decodifica: emetti e tm devono essere validi");
         return -1;
     }
-    if (n_prompt == 0u || n_tokens == 0u) {
-        snprintf(err, errcap, "decodifica: n_prompt=%llu n_tokens=%llu, servono >= 1",
-                 (unsigned long long)n_prompt, (unsigned long long)n_tokens);
+    if (n_nuovi == 0u || n_tokens == 0u) {
+        snprintf(err, errcap, "decodifica: n_nuovi=%llu n_tokens=%llu, servono >= 1",
+                 (unsigned long long)n_nuovi, (unsigned long long)n_tokens);
         return -1;
     }
-    if (n_prompt > c->ws_chunk) {
+    if (n_nuovi > c->cap - c->len || n_tokens > c->cap - c->len - n_nuovi) {
         snprintf(err, errcap,
-                 "decodifica: prompt di %llu token oltre ws_chunk=%llu",
-                 (unsigned long long)n_prompt, (unsigned long long)c->ws_chunk);
+                 "decodifica: %llu in cache + %llu nuovi + %llu token oltre cap=%llu",
+                 (unsigned long long)c->len, (unsigned long long)n_nuovi,
+                 (unsigned long long)n_tokens, (unsigned long long)c->cap);
         return -1;
     }
-    if (n_prompt > c->cap || n_tokens > c->cap - n_prompt) {
-        snprintf(err, errcap,
-                 "decodifica: prompt %llu + token %llu oltre cap=%llu",
-                 (unsigned long long)n_prompt, (unsigned long long)n_tokens,
-                 (unsigned long long)c->cap);
-        return -1;
-    }
-
-    /* INVARIANTE atomica: ogni generazione riparte da cache vuota.
-     * Lo stato si invalida qui, in un solo punto, prima di qualsiasi
-     * lavoro (morte atomica). */
-    c->len = 0u;
     ws0 = c->ws;
 
-    /* prefill del prompt: riempie la cache K/V per layer */
+    /* prefill: riempie la cache K/V, a pezzi di ws_chunk posizioni */
     t0 = clock();
-    if (fw_forward_cached(m, c, prompt, n_prompt, c->logits, err, errcap) != 0) {
-        return -1;
+    for (fatti = 0u; fatti < n_nuovi; fatti += k) {
+        k = n_nuovi - fatti < c->ws_chunk ? n_nuovi - fatti : c->ws_chunk;
+        if (fw_forward_cached(m, c, nuovi + fatti, k, c->logits, err, errcap) != 0) {
+            return -1;
+        }
     }
     t1 = clock();
     if (c->ws != ws0) {
@@ -67,7 +59,7 @@ int dec_flusso(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_promp
         return -1;
     }
     tm->t_prefill_s = (double)(t1 - t0) / (double)CLOCKS_PER_SEC;
-    tm->n_prefill = n_prompt;
+    tm->n_prefill = n_nuovi;
     tm->n_forward_decode = 0u;
 
     /* fase di decoding: N argmax + (N-1) forward di un token, riusando
@@ -75,7 +67,11 @@ int dec_flusso(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_promp
     for (t = 0; t < n_tokens; t++) {
         /* argmax: pari merito esatto -> id piu' basso (confronto stretto) */
         size_t best = 0u;
-        float bv = c->logits[0];
+        float bv;
+        if (filtro != NULL) {
+            filtro(ctx, c->logits, V);
+        }
+        bv = c->logits[0];
         for (k = 1u; k < V; k++) {
             if (c->logits[k] > bv) {
                 bv = c->logits[k];
@@ -102,6 +98,18 @@ int dec_flusso(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_promp
     t2 = clock();
     tm->t_decode_s = (double)(t2 - t1) / (double)CLOCKS_PER_SEC;
     return 0;
+}
+
+int dec_flusso(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_prompt,
+               size_t n_tokens, dec_emetti emetti, void *ctx, dec_times *tm,
+               char *err, size_t errcap)
+{
+    /* INVARIANTE atomica: ogni generazione riparte da cache vuota.
+     * Lo stato si invalida qui, in un solo punto, prima di qualsiasi
+     * lavoro (morte atomica). */
+    c->len = 0u;
+    return dec_continua(m, c, prompt, n_prompt, n_tokens, NULL, emetti, ctx, tm,
+                        err, errcap);
 }
 
 typedef struct {

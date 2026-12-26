@@ -758,6 +758,18 @@ const unsigned char *tok_byte(const tokenizer *t, int64_t id, size_t *len)
     return t->voci[id].b;
 }
 
+int64_t tok_speciale(const tokenizer *t, const char *contenuto)
+{
+    size_t i, n = strlen(contenuto);
+    for (i = 0; i < t->n_aggiunti; i++) {
+        const parola *v = &t->voci[t->aggiunti[i]];
+        if (v->len == n && memcmp(v->b, contenuto, n) == 0) {
+            return (int64_t)t->aggiunti[i];
+        }
+    }
+    return -1;
+}
+
 /* ------------------------------------------------------------------ */
 /* Flusso                                                              */
 /* ------------------------------------------------------------------ */

@@ -57,8 +57,7 @@ posizioni_nfc casuali posizioni
 FINE
 
 echo "== 4/5 V7: programma =="
-gcc $AVVISI -o build/wwrr.exe src/wwrr.c src/tokenizer.c src/decode.c \
-    src/forward.c src/safetensors.c src/json_min.c -lm $LSHELL \
+gcc $AVVISI -o build/wwrr.exe src/*.c -lm $LSHELL \
     || rosso "compilazione"
 "$PY" strumenti/prova_programma.py build/wwrr.exe weights \
     fixture/generazione_riferimento.json || rosso "V7"
