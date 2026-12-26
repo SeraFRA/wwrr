@@ -8,6 +8,11 @@ didattica/post-mortem.md):
   - replacement ESATTO con asserzione che l'ancora occorra UNA sola volta
     (mai replace globali alla cieca: un rosso per il motivo sbagliato non
     prova il cammino dichiarato);
+  - le ancore si applicano alla sola regione M2 del file (prima del
+    banner della sezione M3): in M3 fw_forward_cached ripete alcune righe
+    di fw_forward (stessa numerica voluta) e un'ancora non scopata
+    diventerebbe ambigua — bug visto in M3, registrato in
+    didattica/post-mortem.md;
   - stampa del diff unified dell'hunk, confinato, per il record;
   - i pesi (988 MB) e la fixture NON si copiano: il runner prove/gate_s2.sh
     li passa per percorso assoluto dal repo vero.
@@ -31,6 +36,13 @@ from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent.parent
 SRC_FWD = RADICE / "src" / "forward.c"
+
+# Banner della sezione M3 in src/forward.c: le ancore dei mutanti M2 si
+# applicano solo alla regione PRIMA di questo marker (in M3
+# fw_forward_cached ripete alcune righe di fw_forward — stessa numerica
+# voluta — e un'ancora non ambito diventerebbe ambigua: bug visto in M3,
+# registrato in didattica/post-mortem.md).
+MARKER_M3 = "M3 — KV cache fp32"
 
 MUTANTI = [
     (
@@ -77,17 +89,25 @@ def main() -> int:
     dest = Path(sys.argv[1] if len(sys.argv) > 1 else "/c/tmp/wwrr-m2-mutanti")
     originale = SRC_FWD.read_text(encoding="utf-8")
 
+    pos = originale.find(MARKER_M3)
+    if pos < 0:
+        print("ERRORE: marker della sezione M3 (%r) non trovato in src/forward.c"
+              % MARKER_M3)
+        return 1
+    regione_m2, regione_m3 = originale[:pos], originale[pos:]
+
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
 
     for nome, descrizione, old, new in MUTANTI:
-        n = originale.count(old)
+        n = regione_m2.count(old)
         if n != 1:
-            print("ERRORE: still '%s' occorrono %d volte (attesa 1): %r"
+            print("ERRORE: nella regione M2 di forward.c l'ancora di '%s' "
+                  "occorrono %d volte (attesa 1): %r"
                   % (nome, n, old[:60]))
             return 1
-        mutato = originale.replace(old, new, 1)
+        mutato = regione_m2.replace(old, new, 1) + regione_m3
         # il diff deve essere confinato all'hunk dichiarato
         diff = list(difflib.unified_diff(
             originale.splitlines(), mutato.splitlines(), lineterm="", n=1))

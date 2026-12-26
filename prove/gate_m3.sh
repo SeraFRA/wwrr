@@ -68,8 +68,12 @@ for m in rope_pos_sbagliata cache_v_non_scritta cache_non_azzerata; do
         echo "MUTANTE $m: VERDE (EXIT 0) -> GATE ROSSO (doveva fallire)"
         fail=1
         continue
+    else
+        # cattura nel ramo else: dopo il fi $? varrebbe 0 (stato del if
+        # stesso), non il codice del mutante — bug visto in M3, registrato
+        # in didattica/post-mortem.md
+        rc=$?
     fi
-    rc=$?
     echo "MUTANTE $m: EXIT=$rc (rosso atteso) — firme:"
     grep -E "\[FALLITO\]|prima divergenza|token identici al riferimento:|ESITO M3" \
         "$d/output.txt" | head -14 | sed 's/^/    /'
