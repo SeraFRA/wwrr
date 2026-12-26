@@ -20,9 +20,14 @@ un decodatore greedy, in C11 puro.
 - **UN modello**: Qwen2.5-0.5B, in formato safetensors. Gli iperparametri
   si leggono dal `config.json` del modello: nessun numero di architettura
   scritto a mano nel codice.
-- **UNA precision**: fp16 nei pesi (l'accumulo in fp32 dove serve la
-  stabilità si dichiara nel codice). La quantizzazione viene DOPO: è un
-  capitolo separato, con le sue soglie preregistrate.
+- **UNA precision**: i pesi reali di Qwen2.5-0.5B sono **BF16**
+  (290/290 tensori, verificato il 26-12-2026: la prima stesura di
+  questo doc diceva fp16 e la discrepanza e' dichiarata qui). Il
+  forward converte BF16→fp32 e accumula in fp32. La soglia S2=0,1
+  RESTA quella approvata: se in M2 viene superata si pubblica la
+  divergenza e si decide con un commit PRIMA di qualsiasi ritocco.
+  La quantizzazione viene DOPO: e' un capitolo separato, con le
+  sue soglie preregistrate.
 - **CPU**, single-thread nella slice: il multithreading è un capitolo
   separato. Prima si misura onestamente il singolo thread.
 - **Decoding greedy** (argmax): null'altro nel perimetro della slice.
