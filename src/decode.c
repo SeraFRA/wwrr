@@ -9,8 +9,8 @@
 #include <stdio.h>
 #include <time.h>
 
-int dec_greedy(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_prompt,
-               size_t n_tokens, int64_t *out, dec_times *tm,
+int dec_flusso(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_prompt,
+               size_t n_tokens, dec_emetti emetti, void *ctx, dec_times *tm,
                char *err, size_t errcap)
 {
     const fw_config *cfg = &m->cfg;
@@ -26,24 +26,24 @@ int dec_greedy(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_promp
         snprintf(err, errcap, "cache non inizializzata (fw_kvcache_init mancante)");
         return -1;
     }
-    if (out == NULL || tm == NULL) {
-        snprintf(err, errcap, "dec_greedy: out e tm devo essere validi");
+    if (emetti == NULL || tm == NULL) {
+        snprintf(err, errcap, "decodifica: emetti e tm devono essere validi");
         return -1;
     }
     if (n_prompt == 0u || n_tokens == 0u) {
-        snprintf(err, errcap, "dec_greedy: n_prompt=%llu n_tokens=%llu, servi >= 1",
+        snprintf(err, errcap, "decodifica: n_prompt=%llu n_tokens=%llu, servono >= 1",
                  (unsigned long long)n_prompt, (unsigned long long)n_tokens);
         return -1;
     }
     if (n_prompt > c->ws_chunk) {
         snprintf(err, errcap,
-                 "dec_greedy: prompt di %llu token oltre ws_chunk=%llu",
+                 "decodifica: prompt di %llu token oltre ws_chunk=%llu",
                  (unsigned long long)n_prompt, (unsigned long long)c->ws_chunk);
         return -1;
     }
     if (n_prompt > c->cap || n_tokens > c->cap - n_prompt) {
         snprintf(err, errcap,
-                 "dec_greedy: prompt %llu + token %llu oltre cap=%llu",
+                 "decodifica: prompt %llu + token %llu oltre cap=%llu",
                  (unsigned long long)n_prompt, (unsigned long long)n_tokens,
                  (unsigned long long)c->cap);
         return -1;
@@ -68,6 +68,7 @@ int dec_greedy(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_promp
     }
     tm->t_prefill_s = (double)(t1 - t0) / (double)CLOCKS_PER_SEC;
     tm->n_prefill = n_prompt;
+    tm->n_forward_decode = 0u;
 
     /* fase di decoding: N argmax + (N-1) forward di un token, riusando
      * la cache. Dal fine prefill (t1) all'emissione del token N (t2). */
@@ -81,12 +82,15 @@ int dec_greedy(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_promp
                 best = k;
             }
         }
-        out[t] = (int64_t)best;
+        if (emetti(ctx, (int64_t)best) != 0) {
+            break; /* chi chiama ha detto basta */
+        }
         if (t + 1u < n_tokens) {
-            int64_t tok = out[t];
+            int64_t tok = (int64_t)best;
             if (fw_forward_cached(m, c, &tok, 1u, c->logits, err, errcap) != 0) {
                 return -1;
             }
+            tm->n_forward_decode++;
             if (c->ws != ws0) {
                 snprintf(err, errcap,
                          "workspace riallocato durante il decoding (passo %llu): "
@@ -97,6 +101,30 @@ int dec_greedy(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_promp
     }
     t2 = clock();
     tm->t_decode_s = (double)(t2 - t1) / (double)CLOCKS_PER_SEC;
-    tm->n_forward_decode = n_tokens - 1u;
     return 0;
+}
+
+typedef struct {
+    int64_t *out;
+    size_t n;
+} dec_raccolta;
+
+static int raccogli(void *ctx, int64_t id)
+{
+    dec_raccolta *r = (dec_raccolta *)ctx;
+    r->out[r->n++] = id;
+    return 0;
+}
+
+int dec_greedy(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_prompt,
+               size_t n_tokens, int64_t *out, dec_times *tm,
+               char *err, size_t errcap)
+{
+    dec_raccolta r = {out, 0u};
+    if (out == NULL) {
+        snprintf(err, errcap, "dec_greedy: out deve essere valido");
+        return -1;
+    }
+    return dec_flusso(m, c, prompt, n_prompt, n_tokens, raccogli, &r, tm,
+                      err, errcap);
 }

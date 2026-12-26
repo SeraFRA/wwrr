@@ -25,8 +25,11 @@
  *     (N-1) forward di un token). ENTRAMBI riportati, come chiede
  *     docs/M3.md per S3.
  *
- * Limiti dichiarati: nessun tokenizer C (si parte dagli input_ids della
- * fixture); solo greedy; single-thread.
+ * dec_flusso (M5) e' lo stesso ciclo, ma consegna ogni token appena scelto
+ * e si ferma se chi chiama lo chiede. dec_greedy la usa: un solo ciclo.
+ *
+ * Limiti dichiarati: lavora su id, il testo lo traduce tokenizer.h; solo
+ * greedy; single-thread.
  */
 
 #ifndef WWRR_DECODE_H
@@ -43,6 +46,15 @@ typedef struct {
     size_t n_prefill;         /* token del prompt prefillati */
     size_t n_forward_decode;  /* forward di un token nella fase di decoding */
 } dec_times;
+
+/* Riceve un token appena scelto. Un ritorno diverso da 0 ferma la
+ * generazione: quel token non passa piu' dal modello. */
+typedef int (*dec_emetti)(void *ctx, int64_t id);
+
+/* Come dec_greedy, ma al massimo n_tokens token, consegnati a `emetti`. */
+int dec_flusso(fw_model *m, fw_kvcache *c, const int64_t *prompt, size_t n_prompt,
+               size_t n_tokens, dec_emetti emetti, void *ctx, dec_times *tm,
+               char *err, size_t errcap);
 
 /* Generazione greedy di esattamente n_tokens token dal prompt.
  * out[0..n_tokens) riceve gli id generati; tm viene compilato con i
