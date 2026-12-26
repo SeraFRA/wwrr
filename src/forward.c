@@ -472,18 +472,23 @@ static void rmsnorm(const float *x, const uint16_t *w_bf16, size_t rows,
 /* Tavole cos/sin di RoPE in formato HF «half-split» con frequenze
  * duplicate: inv_freq[i] = theta^(-2i/head_dim), freqs = pos*inv_freq,
  * emb = cat(freqs, freqs). Calcolate in double e castate a fp32
- * (HF le calcola in fp32: differenza di pochi ulp, dichiarata in forward.h). */
-static void rope_tabelle(const fw_config *cfg, size_t seq,
-                         float *cos_t, float *sin_t)
+ * (HF le calcola in fp32: differenza di pochi ulp, dichiarata in forward.h).
+ * rope_tabelle_da calcola le tavole per le posizioni ASSOLUTE
+ * [pos0, pos0+seq): serve al forward con cache M3, dove le posizioni
+ * processate non partono da 0. rope_tabelle e' il wrapper con pos0=0
+ * usato dal forward M2 (comportamento identico). */
+static void rope_tabelle_da(const fw_config *cfg, size_t pos0, size_t seq,
+                            float *cos_t, float *sin_t)
 {
     size_t D = (size_t)cfg->head_dim;
     size_t half = D / 2u;
     size_t p, i;
     for (p = 0; p < seq; p++) {
+        size_t pos = pos0 + p;
         for (i = 0; i < half; i++) {
             double inv = 1.0 / pow(cfg->rope_theta,
                                    (2.0 * (double)i) / (double)D);
-            double f = (double)p * inv;
+            double f = (double)pos * inv;
             float c = (float)cos(f);
             float s = (float)sin(f);
             cos_t[p * D + i] = c;
@@ -492,6 +497,12 @@ static void rope_tabelle(const fw_config *cfg, size_t seq,
             sin_t[p * D + half + i] = s;
         }
     }
+}
+
+static void rope_tabelle(const fw_config *cfg, size_t seq,
+                         float *cos_t, float *sin_t)
+{
+    rope_tabelle_da(cfg, 0u, seq, cos_t, sin_t);
 }
 
 /* q' = q*cos + rotate_half(q)*sin con rotate_half(x) = cat(-x[half:], x[:half])
@@ -736,4 +747,292 @@ int fw_forward(fw_model *m, const int64_t *ids, size_t seq, float *logits,
     rc = 0;
     free(ws);
     return rc;
+}
+
+/* ------------------------------------------------------------------ */
+/* M3 — KV cache fp32 + forward con cache (docs/M3.md)                 */
+/* ------------------------------------------------------------------ */
+
+/* Layout del workspace della cache — UNA sola fonte di verità: usato da
+ * fw_kvcache_init per dimensionare e da fw_forward_cached per il carve.
+ * Area FISSA (in testa, indipendente da seq): norm_w (H), scores (cap),
+ * logits (vocab_size). Area per posizione (seq volte): x, xnorm, proj
+ * (H cadauno), q, attn (QD), gate, up (intermediate), cos_t, sin_t
+ * (head_dim), acc (1). */
+static size_t ws_area_fissa(const fw_config *cfg, size_t cap)
+{
+    return (size_t)cfg->hidden_size + cap + (size_t)cfg->vocab_size;
+}
+
+static size_t ws_per_pos(const fw_config *cfg)
+{
+    size_t H = (size_t)cfg->hidden_size;
+    size_t QD = (size_t)(cfg->num_heads * cfg->head_dim);
+    size_t I = (size_t)cfg->intermediate_size;
+    size_t D = (size_t)cfg->head_dim;
+    return 3u * H + 2u * QD + 2u * I + 2u * D + 1u;
+}
+
+int fw_kvcache_init(const fw_model *m, size_t cap, size_t max_chunk,
+                    fw_kvcache *c, char *err, size_t errcap)
+{
+    const fw_config *cfg = &m->cfg;
+    size_t NL = (size_t)cfg->num_layers;
+    size_t KVD = (size_t)cfg->kv_dim;
+    size_t H = (size_t)cfg->hidden_size;
+    size_t cache_floats, fissi, per_pos, ws_floats;
+
+    memset(c, 0, sizeof(*c));
+    if (errcap > 0u) {
+        err[0] = '\0';
+    }
+    if (cap == 0u || max_chunk == 0u || max_chunk > cap) {
+        snprintf(err, errcap,
+                 "cache: cap=%llu max_chunk=%llu non validi (serve 1 <= max_chunk <= cap)",
+                 (unsigned long long)cap, (unsigned long long)max_chunk);
+        return -1;
+    }
+    /* controlli anti-overflow grossolani prima delle moltiplicazioni */
+    if (KVD != 0u && cap > ((size_t)-1) / NL / KVD) {
+        snprintf(err, errcap, "cache: dimensioni in overflow (cap=%llu)",
+                 (unsigned long long)cap);
+        return -1;
+    }
+    cache_floats = NL * cap * KVD; /* float per K (e tanti per V) */
+    if (cache_floats > ((size_t)-1) / sizeof(float)) {
+        snprintf(err, errcap, "cache: byte in overflow");
+        return -1;
+    }
+    fissi = ws_area_fissa(cfg, cap);
+    per_pos = ws_per_pos(cfg);
+    if (per_pos != 0u && max_chunk > (((size_t)-1) - fissi) / per_pos) {
+        snprintf(err, errcap, "workspace cache: dimensioni in overflow");
+        return -1;
+    }
+    ws_floats = fissi + max_chunk * per_pos;
+    if (ws_floats > ((size_t)-1) / sizeof(float)) {
+        snprintf(err, errcap, "workspace cache: byte in overflow");
+        return -1;
+    }
+
+    c->k = (float *)malloc(cache_floats * sizeof(float));
+    c->v = (float *)malloc(cache_floats * sizeof(float));
+    c->ws = (float *)malloc(ws_floats * sizeof(float));
+    if (c->k == NULL || c->v == NULL || c->ws == NULL) {
+        snprintf(err, errcap,
+                 "memoria esaurita per la cache (K/V %llu float cadauna, ws %llu float)",
+                 (unsigned long long)cache_floats, (unsigned long long)ws_floats);
+        fw_kvcache_free(c);
+        return -1;
+    }
+    /* cache azzerata all'init (dichiarato in forward.h) */
+    memset(c->k, 0, cache_floats * sizeof(float));
+    memset(c->v, 0, cache_floats * sizeof(float));
+
+    c->cap = cap;
+    c->len = 0u;
+    c->ws_floats = ws_floats;
+    c->ws_chunk = max_chunk;
+    /* puntatori nell'area fissa (indipendenti da seq: validi sempre) */
+    c->norm_w = c->ws;
+    c->scores = c->ws + H;
+    c->logits = c->ws + H + cap;
+    return 0;
+}
+
+void fw_kvcache_free(fw_kvcache *c)
+{
+    free(c->k);
+    free(c->v);
+    free(c->ws);
+    memset(c, 0, sizeof(*c));
+}
+
+int fw_forward_cached(fw_model *m, fw_kvcache *c, const int64_t *ids, size_t seq,
+                      float *logits, char *err, size_t errcap)
+{
+    const fw_config *cfg = &m->cfg;
+    size_t H = (size_t)cfg->hidden_size;
+    size_t QD = (size_t)(cfg->num_heads * cfg->head_dim);
+    size_t KVD = (size_t)cfg->kv_dim;
+    size_t D = (size_t)cfg->head_dim;
+    size_t NH = (size_t)cfg->num_heads;
+    size_t G = (size_t)cfg->num_kv_groups;
+    size_t I = (size_t)cfg->intermediate_size;
+    size_t V = (size_t)cfg->vocab_size;
+    size_t NL = (size_t)cfg->num_layers;
+    float eps = (float)cfg->rms_norm_eps;
+    float scale = (float)cfg->attn_scale;
+    size_t pos0, fissi, per_pos, need, off;
+    float *base, *x, *xnorm, *proj, *q, *attn, *gate, *up, *cos_t, *sin_t, *acc;
+    size_t p, l, i, h, j, d;
+
+    if (errcap > 0u) {
+        err[0] = '\0';
+    }
+    if (c->k == NULL || c->v == NULL || c->ws == NULL) {
+        snprintf(err, errcap, "cache non inizializzata (fw_kvcache_init mancante)");
+        return -1;
+    }
+    if (seq == 0u || seq > c->ws_chunk) {
+        snprintf(err, errcap, "seq=%llu fuori da [1, ws_chunk=%llu]",
+                 (unsigned long long)seq, (unsigned long long)c->ws_chunk);
+        return -1;
+    }
+    pos0 = c->len;
+    if (pos0 > c->cap || seq > c->cap - pos0) {
+        snprintf(err, errcap,
+                 "cache piena: len=%llu + seq=%llu oltre cap=%llu",
+                 (unsigned long long)pos0, (unsigned long long)seq,
+                 (unsigned long long)c->cap);
+        return -1;
+    }
+    for (p = 0; p < seq; p++) {
+        if (ids[p] < 0 || (uint64_t)ids[p] >= cfg->vocab_size) {
+            snprintf(err, errcap, "input id %lld fuori da [0, vocab_size=%llu)",
+                     (long long)ids[p], (unsigned long long)cfg->vocab_size);
+            return -1;
+        }
+    }
+
+    /* carve dell'area per posizione, DOPO l'area fissa. nessuna malloc
+     * in questo corpo: invariante del workspace riusato (dichiarata). */
+    fissi = ws_area_fissa(cfg, c->cap);
+    per_pos = ws_per_pos(cfg);
+    need = seq * per_pos;
+    if (need / seq != per_pos) {
+        snprintf(err, errcap, "workspace cache: conto in overflow per seq=%llu",
+                 (unsigned long long)seq);
+        return -1;
+    }
+    if (fissi > c->ws_floats || need > c->ws_floats - fissi) {
+        snprintf(err, errcap,
+                 "workspace cache troppo piccolo: servi %llu float, hai %llu",
+                 (unsigned long long)(fissi + need),
+                 (unsigned long long)c->ws_floats);
+        return -1;
+    }
+    base = c->ws + fissi;
+    off = 0u;
+#define CARVE(nome, n)                                              \
+    nome = base + off;                                              \
+    off += (n)
+    CARVE(x, seq * H);
+    CARVE(xnorm, seq * H);
+    CARVE(proj, seq * H);
+    CARVE(q, seq * QD);
+    CARVE(attn, seq * QD);
+    CARVE(gate, seq * I);
+    CARVE(up, seq * I);
+    CARVE(cos_t, seq * D);
+    CARVE(sin_t, seq * D);
+    CARVE(acc, seq);
+#undef CARVE
+    /* invariante del workspace: il carve deve consumare ESATTAMENTE need */
+    if (off != need) {
+        snprintf(err, errcap,
+                 "workspace cache: conteggio incoerente (carve=%llu, attesi=%llu): "
+                 "bug di progetto, rifiuto ad alta voce",
+                 (unsigned long long)off, (unsigned long long)need);
+        return -1;
+    }
+
+    /* 1. embedding lookup (conversione esatta delle sole righe necessarie) */
+    for (p = 0; p < seq; p++) {
+        const uint16_t *row = m->embed + (size_t)ids[p] * H;
+        for (d = 0; d < H; d++) {
+            x[p * H + d] = bf16_to_f32(row[d]);
+        }
+    }
+
+    /* 2. tavole RoPE per le posizioni ASSOLUTE pos0..pos0+seq-1 */
+    rope_tabelle_da(cfg, pos0, seq, cos_t, sin_t);
+
+    /* 3. layer transformer: K/V si scrivono DIRETTAMENTE in cache */
+    for (l = 0; l < NL; l++) {
+        const fw_layer_weights *L = &m->layers[l];
+        float *kc = c->k + (l * c->cap + pos0) * KVD;
+        float *vc = c->v + (l * c->cap + pos0) * KVD;
+
+        /* 3a. RMSNorm pre-attention */
+        rmsnorm(x, L->input_layernorm, seq, H, eps, xnorm, c->norm_w);
+
+        /* 3b. proiezioni Q/K/V CON bias; K e V vanno dritte in cache
+         * (posizioni contigue pos0..pos0+seq-1, passo KVD) */
+        matmul_bf16_seq(L->q_w, L->q_b, QD, H, xnorm, seq, q, m->scratch, acc);
+        matmul_bf16_seq(L->k_w, L->k_b, KVD, H, xnorm, seq, kc, m->scratch, acc);
+        matmul_bf16_seq(L->v_w, L->v_b, KVD, H, xnorm, seq, vc, m->scratch, acc);
+
+        /* 3c. RoPE su q (workspace) e su k (IN CACHE, in place) alle
+         * posizioni assolute */
+        applica_rope(q, kc, seq, cfg, cos_t, sin_t);
+
+        /* 3d. attention GQA causale sulla cache: la posizione locale p
+         * (assoluta pos0+p) attendede su [0 .. pos0+p]. Stesso ordine
+         * di operazioni di fw_forward (j crescente, max-subtraction,
+         * softmax in fp32). */
+        for (h = 0; h < NH; h++) {
+            size_t g = h / G;
+            for (p = 0; p < seq; p++) {
+                size_t pa = pos0 + p;
+                const float *qp = q + p * QD + h * D;
+                float mx = -INFINITY;
+                float sum = 0.0f;
+                float *op = attn + p * QD + h * D;
+                for (j = 0; j <= pa; j++) {
+                    const float *kj = c->k + (l * c->cap + j) * KVD + g * D;
+                    float s = 0.0f;
+                    for (d = 0; d < D; d++) {
+                        s += qp[d] * kj[d];
+                    }
+                    s *= scale;
+                    c->scores[j] = s;
+                    if (s > mx) {
+                        mx = s;
+                    }
+                }
+                for (j = 0; j <= pa; j++) {
+                    float e = expf(c->scores[j] - mx);
+                    c->scores[j] = e;
+                    sum += e;
+                }
+                for (d = 0; d < D; d++) {
+                    op[d] = 0.0f;
+                }
+                for (j = 0; j <= pa; j++) {
+                    const float *vj = c->v + (l * c->cap + j) * KVD + g * D;
+                    float w = c->scores[j] / sum;
+                    for (d = 0; d < D; d++) {
+                        op[d] += w * vj[d];
+                    }
+                }
+            }
+        }
+
+        /* 3e. o_proj (senza bias) + residual post-attention */
+        matmul_bf16_seq(L->o_w, NULL, H, QD, attn, seq, proj, m->scratch, acc);
+        add_inplace(x, proj, seq * H);
+
+        /* 3f. RMSNorm pre-MLP */
+        rmsnorm(x, L->post_attention_layernorm, seq, H, eps, xnorm, c->norm_w);
+
+        /* 3g. SwiGLU: down(silu(gate(x)) * up(x)) */
+        matmul_bf16_seq(L->gate_w, NULL, I, H, xnorm, seq, gate, m->scratch, acc);
+        matmul_bf16_seq(L->up_w, NULL, I, H, xnorm, seq, up, m->scratch, acc);
+        for (i = 0; i < seq * I; i++) {
+            gate[i] = silu(gate[i]) * up[i];
+        }
+        matmul_bf16_seq(L->down_w, NULL, H, I, gate, seq, proj, m->scratch, acc);
+        add_inplace(x, proj, seq * H);
+    }
+
+    /* 4. RMSNorm finale SOLO sull'ultima posizione locale (position-wise:
+     * risultato identico, dichiarato) */
+    rmsnorm(x + (seq - 1u) * H, m->final_norm, 1u, H, eps, xnorm, c->norm_w);
+
+    /* 5. lm head TIED sull'ultima posizione */
+    matmul_bf16_seq(m->embed, NULL, V, H, xnorm, 1u, logits, m->scratch, acc);
+
+    c->len = pos0 + seq;
+    return 0;
 }

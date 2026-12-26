@@ -50,8 +50,8 @@
  *     getattr(config, "head_dim", None) or hidden//heads: stessa regola);
  *   - host little-endian (il file pinnato e' LE): rifiuto ad alta voce
  *     su host big-endian;
- *   - position_ids = 0..seq-1, nessuna cache: M2 e' il prefill di un
- *     prompt; il decoding greedy con cache e' M3;
+ *   - position_ids = 0..seq-1 in fw_forward (M2: prefill senza cache);
+ *     in M3 si affianca fw_forward_cached con KV cache fp32 (vedi sotto);
  *   - seq in [1, max_position_embeddings]; ogni id in [0, vocab_size);
  *   - single-thread; niente -ffast-math (cambiarebbe la numerica);
  *   - la RMSNorm finale e il lm head si calcolano SOLO sull'ultima
@@ -135,5 +135,70 @@ void fw_model_unload(fw_model *m);
  * ok, -1 con err compilato. */
 int fw_forward(fw_model *m, const int64_t *ids, size_t seq, float *logits,
                char *err, size_t errcap);
+
+/* ------------------------------------------------------------------ */
+/* M3 — KV cache fp32 e forward con cache (docs/M3.md)                 */
+/* ------------------------------------------------------------------ */
+
+/*
+ * fw_kvcache — cache K/V in fp32 (dtype DICHIARATO in docs/M3.md) più
+ * workspace riusato. Layout della cache: [layer][posizione][kv_dim],
+ * posizioni contigue; le K/V si scrivono DIRETTAMENTE in cache dal
+ * matmul (nessuna copia) e RoPE si applica in place nella cache.
+ *
+ * Il workspace e' UN solo buffer allocato da fw_kvcache_init e MAI
+ * riallocato per token (invariante verificata da dec_greedy a ogni
+ * passo: il puntatore c->ws non deve cambiare). Layout (una sola fonte
+ * di verità, condivisa fra init e forward_cached):
+ *   area FISSA (in testa, indipendente da seq): norm_w (H), scores
+ *   (cap — le posizioni sono ASSOLUTE), logits (vocab_size);
+ *   area per posizione (seq volte): x, xnorm, proj (H), q, attn (QD),
+ *   gate, up (intermediate), cos_t, sin_t (head_dim), acc (1).
+ *
+ * La cache e' azzerata all'init (dichiarato): posizioni mai scritte
+ * leggibili come zero, non come spazzatura.
+ */
+typedef struct {
+    float *k;            /* [num_layers][cap][kv_dim] — K in fp32 */
+    float *v;            /* [num_layers][cap][kv_dim] — V in fp32 */
+    size_t cap;          /* posizioni massime nella cache */
+    size_t len;          /* posizioni attualmente in cache */
+    float *ws;           /* workspace unico riusato */
+    size_t ws_floats;    /* capacità del workspace in float */
+    size_t ws_chunk;     /* max posizioni per singola chiamata */
+    float *norm_w;       /* puntatori nell'area fissa di ws */
+    float *scores;       /* dimensionato su cap (posizioni assolute) */
+    float *logits;       /* area logits di ws (vocab_size float) */
+} fw_kvcache;
+
+/* Alloca cache K/V fp32 (azzerata) + workspace riusato. cap = posizioni
+ * massime, max_chunk = max posizioni per singola chiamata (il prefill
+ * e' la chiamata piu' grande; i passi di decoding ne usano 1).
+ * Ritorna 0 ok, -1 con err compilato. */
+int fw_kvcache_init(const fw_model *m, size_t cap, size_t max_chunk,
+                    fw_kvcache *c, char *err, size_t errcap);
+
+void fw_kvcache_free(fw_kvcache *c);
+
+/*
+ * fw_forward_cached — forward di `seq` posizioni a partire dalla
+ * posizione ASSOLUTA c->len (le posizioni processate sono
+ * [c->len, c->len+seq)).
+ *   - scrive le K/V delle nuove posizioni in cache (posizioni
+ *     c->len .. c->len+seq-1), con RoPE applicata alle posizioni
+ *     assolute;
+ *   - l'attention di ogni posizione locale p (assoluta c->len+p) e'
+ *     causale sulla cache: attendede su [0 .. c->len+p];
+ *   - al termine c->len += seq; logits[0..vocab) = next-token logits
+ *     dell'ULTIMA posizione processata;
+ *   - NON alloca mai: usa solo c->ws e la cache (nessuna malloc nel
+ *     corpo — invariante del workspace riusato).
+ * Con c->len == 0 e seq == lunghezza prompt e' il prefill: la numerica
+ * e' la stessa di fw_forward (stesso ordine di operazioni; verificato
+ * dal gate [M3.2] del banco M3).
+ * Ritorna 0 ok, -1 con err compilato.
+ */
+int fw_forward_cached(fw_model *m, fw_kvcache *c, const int64_t *ids, size_t seq,
+                      float *logits, char *err, size_t errcap);
 
 #endif /* WWRR_FORWARD_H */
