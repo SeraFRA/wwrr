@@ -35,6 +35,12 @@ EXIT 0 se mediana >= 20%; EXIT 1 se sotto soglia (SCONFITTA: l'estratto
 si scrive in OGNI caso, publication obbligatoria); EXIT 2 per errori di
 misura o parsing (nessun numero inventato).
 
+STATO (dichiarato, docs/M3.md): strumento pronto ma NON ancora validato
+contro l'output reale di llama-cli b13721 (la regex delle fasi e' scritta
+sui formati noti; la validazione fa parte della prima esecuzione S3
+autorizzata — se il parsing fallisce lo strumento esce 2 ad alta voce,
+nessun numero inventato).
+
 Uso: python strumenti/misura_s3.py --banco /c/tmp/wwrr-m3-banco.txt \
          --gguf /percorso/modello.gguf [--out prove/estratto_s3.tsv]
 """
@@ -60,6 +66,12 @@ RE_FASE = re.compile(
     r"(\d+)\s*(tokens|runs)\s*\(\s*([\d.]+)\s*tokens per second\)")
 
 
+def fail2(msg):
+    """Errore di misura/parsing: EXIT 2 (nessun numero inventato)."""
+    print(msg, file=sys.stderr)
+    sys.exit(2)
+
+
 def parse_banco(path):
     """Righe S3PROMPT -> lista di dict per prompt (indice, n_ids, tempi)."""
     righe = []
@@ -75,7 +87,7 @@ def parse_banco(path):
                 "match": int(m.group(6)),
             })
     if not righe:
-        raise SystemExit("ERRORE: nessuna riga S3PROMPT in %s" % path)
+        fail2("ERRORE: nessuna riga S3PROMPT in %s" % path)
     righe.sort(key=lambda r: r["idx"])
     return righe
 
@@ -98,11 +110,11 @@ def run_llama(llama, gguf, testo, n_tokens, idx):
             "tok_s_stampato": float(m.group(5)),
         }
     if proc.returncode != 0:
-        raise SystemExit("ERRORE: llama-cli EXIT=%d sul prompt %d (output grezzo in %s)"
-                         % (proc.returncode, idx, RAW_DIR))
+        fail2("ERRORE: llama-cli EXIT=%d sul prompt %d (output grezzo in %s)"
+              % (proc.returncode, idx, RAW_DIR))
     if "prompt eval time" not in fasi or "eval time" not in fasi:
-        raise SystemExit("ERRORE: parsing delle fasi llama.cpp fallito sul prompt %d "
-                         "(output grezzo in %s): nessun numero inventato" % (idx, RAW_DIR))
+        fail2("ERRORE: parsing delle fasi llama.cpp fallito sul prompt %d "
+              "(output grezzo in %s): nessun numero inventato" % (idx, RAW_DIR))
     return fasi, grezzo
 
 
@@ -121,14 +133,14 @@ def main():
 
     nostre = parse_banco(args.banco)
     if len(nostre) != len(testi):
-        raise SystemExit("ERRORE: banco ha %d prompt, prompts.json ne ha %d"
-                         % (len(nostre), len(testi)))
+        fail2("ERRORE: banco ha %d prompt, prompts.json ne ha %d"
+              % (len(nostre), len(testi)))
 
     righe = []
     for i, (nostro, testo) in enumerate(zip(nostre, testi)):
         if nostro["idx"] != i:
-            raise SystemExit("ERRORE: indice S3PROMPT non sequenziale (%d != %d)"
-                             % (nostro["idx"], i))
+            fail2("ERRORE: indice S3PROMPT non sequenziale (%d != %d)"
+                  % (nostro["idx"], i))
         n = nostro["n_tokens"]
         fasi, _ = run_llama(args.llama, args.gguf, testo, n, i)
         pe, ev = fasi["prompt eval time"], fasi["eval time"]

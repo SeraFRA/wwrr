@@ -8,7 +8,9 @@
 # GGUF va dichiarata in docs/AMBIENTE.md PRIMA della misura; altrimenti
 # S3 NON ESEGUITO viene dichiarato ad alta voce), infine regressioni S1/S2
 # (forward.c e' stato esteso in M3: il gate S2 deve restare verde).
-# EXIT != 0 se una qualsiasi aspettativa fallisce.
+# EXIT != 0 se una qualsiasi aspettativa fallisce. Codici: 1 = un gate
+# eseguito e' ROSSO (soglia fallita); 2 = gate INCOMPLETO (S3 non eseguito:
+# WWRR_GGUF non impostato — uno stato non verificato non e' verde).
 # Uso: bash prove/gate_m3.sh [DIR_MUTANTI]
 #      WWRR_GGUF=/percorso/modello.gguf bash prove/gate_m3.sh   # con S3
 set -u
@@ -106,7 +108,9 @@ for m in rope_pos_sbagliata cache_v_non_scritta cache_non_azzerata; do
 done
 
 echo "== 5/6 misura S3 contro llama.cpp b13721 -t 1 =="
+S3_ESEGUITO=0
 if [ -n "${WWRR_GGUF:-}" ]; then
+    S3_ESEGUITO=1
     if "$PY" strumenti/misura_s3.py --banco "$BANCO_OUT" --gguf "$WWRR_GGUF" \
             --out prove/estratto_s3.tsv; then
         echo "S3: EXIT 0 (soglia rispettata)"
@@ -137,6 +141,14 @@ fi
 if [ "$fail" -ne 0 ]; then
     echo "GATE M3: ROSSO"
     exit 1
+fi
+if [ "$S3_ESEGUITO" -eq 0 ]; then
+    # uno stato non verificato non e' verde: il gate complessivo resta
+    # INCOMPLETO (EXIT 2, diverso da 1 = soglia fallita) finche' S3 non
+    # viene misurato o l'umano accetta formalmente il limite dichiarato
+    echo "GATE M3: INCOMPLETO — tutti i gate eseguiti verdi, ma S3 NON e' stato"
+    echo "misurato (WWRR_GGUF non impostato; limite dichiarato in docs/M3.md)."
+    exit 2
 fi
 echo "GATE M3: VERDE"
 exit 0
