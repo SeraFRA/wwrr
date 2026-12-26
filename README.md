@@ -2,15 +2,33 @@
 
 **A C11 inference engine for small language models on CPU — written to be read, measured before it is written.**
 
-> **TL;DR — this is a skeleton: no code yet.** What exists is the method
-> ([AGENTS.md](AGENTS.md), traveling intact from our brother repo ddbb),
-> the design doc with **preregistered thresholds**
-> ([docs/DESIGN.md](docs/DESIGN.md), in Italian), and an obituary of what
-> we will not do. The first line of C is written only after the
-> thresholds are approved.
+> **TL;DR:** it runs. wwrr loads Qwen2.5-0.5B from its safetensors file,
+> turns text into tokens and continues it, on one CPU thread, in plain C11
+> with no dependencies. Its output matches the transformers reference token
+> for token on our fixture (256 of 256). On our machine it runs at 68.2% of
+> llama.cpp's single-thread speed. The method is in [AGENTS.md](AGENTS.md),
+> shared with our brother repo ddbb: thresholds are written before the code.
 
 The mission, in one line: **squeeze small language models out of modest
 computers — and own the pipeline while doing it.**
+
+## Try it
+
+You need gcc or clang, about 1 GB of free RAM and the files of
+[Qwen/Qwen2.5-0.5B](https://huggingface.co/Qwen/Qwen2.5-0.5B) in `weights/`:
+`config.json`, `model.safetensors`, `vocab.json`, `merges.txt` and
+`tokenizer_config.json`. The pinned revision is in
+[docs/AMBIENTE.md](docs/AMBIENTE.md).
+
+```bash
+mkdir -p build
+gcc -std=c11 -O3 -o build/wwrr src/*.c -lm      # on Windows (MSYS2) add -lshell32
+./build/wwrr -n 40 "Once upon a time"
+```
+
+This is the **base** model: it continues text, it does not chat, and at half a
+billion parameters it is often wrong. wwrr reproduces the model faithfully; it
+does not make it smarter.
 
 ## Why "wwrr"
 
@@ -31,14 +49,23 @@ memory through a declared interface. The rule is the one ddbb learned
 with its [P13] lexicon: *what can be deduced is deduced; what is a
 decision is declared by whoever calls.*
 
-## The vertical slice (the plan, in three lines)
+## What works, and how we know
 
-One model (Qwen2.5-0.5B), one precision (fp16 first, quantization
-later), CPU, greedy decoding: a minimal safetensors loader and a
-complete forward pass on a short prompt. Thresholds are **preregistered
-in [docs/DESIGN.md](docs/DESIGN.md) before any code**. Correctness is
-gated against a transformers reference; tok/s are measured against
-llama.cpp on the **same hardware** — and published even if we lose.
+One model (Qwen2.5-0.5B), its original BF16 weights, CPU, greedy decoding.
+Each chapter fixed its thresholds first, and each gate has been seen red on
+deliberately broken copies of the code. The documents are in Italian.
+
+| Chapter | What | Measured |
+|---|---|---|
+| M1 | safetensors loader | corrupted files are rejected |
+| [M2](docs/M2.md) | full forward pass | top-1 on 8 of 8 prompts, largest logit gap 2.1e-05 |
+| [M3](docs/M3.md) | greedy decoding with KV cache | 256 of 256 tokens, peak memory about 961 MiB |
+| [M4](docs/M4.md) | faster matrix product | 3.08x M3, 68.2% of llama.cpp on one thread |
+| [M5](docs/M5.md) | tokenizer and the `wwrr` program | same tokens as the reference on every Unicode character and 100,000 random texts |
+
+CI repeats the correctness gates on every push, with the real weights. Speed
+is measured only on the machine described in docs/AMBIENTE.md, because CI
+machines are shared.
 
 ## Obituary — what we will not do
 
@@ -53,13 +80,10 @@ llama.cpp on the **same hardware** — and published even if we lose.
 
 ## Current state
 
-- The human reviewed this README and the design doc on 2026-12-26 and
-  approved the thresholds, the MIT license, the description and
-  **public** visibility: the GitHub repo is created with this state.
-- License: **MIT**, copied from ddbb and confirmed by the human on 2026-12-26.
-- The thresholds in docs/DESIGN.md are **preregistered and approved by
-  the human on 2026-12-26**: a commitment, fixed before the first line
-  of code — not after the first number.
+- Not there yet: chat (it needs the Instruct weights), quantization,
+  multithreading, sampling, and the hidden-state interface for ddbb.
+- The original plan and its thresholds, approved on 2026-12-26 before the
+  first line of code, are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## License
 
