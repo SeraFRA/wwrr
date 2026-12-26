@@ -110,11 +110,10 @@ CPU); versioni lette con `python -c "import transformers, torch; ..."`:
   `qwen2.5-0.5b-instruct-fp16.gguf` non e' il nostro modello). I GGUF del
   base model presenti su HF sono di terze parti (QuantFactory,
   mradermacher, ...), non ufficiali: non usati.
-- **Conseguenza**: in M3 la misura **S3 non e' stata eseguita** (nessun
-  numero inventato). Il gate S3 resta aperto: `prove/gate_m3.sh` esce
-  INCOMPLETO (EXIT 2, diverso da 1 = soglia fallita) finche' S3 non
-  viene misurato o l'umano accetta formalmente il limite. I nostri tok/s
-  misurati stanno in `docs/M3.md`.
+- **Conseguenza (superata il 2026-12-26)**: il limite e' stato dichiarato
+  in M3 e poi **l'umano ha autorizzato l'opzione (a)** — la misura S3 e'
+  stata eseguita con il GGUF auto-convertito qui sotto (vedi nota di
+  sessione in fondo a questa sezione). Esito in `docs/M3.md` sez. 4.4.
 - **Procedura proposta per completare S3** (eseguita come verifica di
   fattibilita', **non usata per alcuna misura**, in attesa del via
   dell'umano): convertire i NOSTRI pesi pinnati in GGUF **fp16** con il
@@ -153,6 +152,21 @@ CPU); versioni lette con `python -c "import transformers, torch; ..."`:
     → `strumenti/misura_s3.py` scrive `prove/estratto_s3.tsv` (estratto
     committato) ed esce != 0 se il mediano dei rapporti e' sotto la
     soglia approvata del 20%.
+
+- **Nota di sessione della misura S3 eseguita** (2026-12-26,
+  18:15:03–18:28:27 UTC, log `/c/tmp/wwrr-m3-gate4.txt`): sha256 del GGUF
+  **riverificato identico** prima del run; runner riordinato (commit
+  `81a83df`) con S3 **subito dopo il banco** per la sessione unica
+  ravvicinata dichiarata; baseline = `llama-completion.exe` b13721 con
+  `-t 1 -n 32 --ignore-eos --top-k 1 --perf --no-warmup -no-cnv -co off`
+  (scelta e flag corretti durante la validazione pre-misura, commit
+  `81a83df`: `-no-cnv` toglie il chat template che altrimenti avvolge il
+  prompt; `--perf` serve per le righe dettagliate `common_perf_print`;
+  `--no-warmup` per parita' con il nostro run cold). Processo fresco per
+  prompt, load (~0,5–0,75 s) escluso dai tempi di fase. Controllo di
+  parita' automatico: token di prompt di llama.cpp == nostri input_ids
+  su 8/8. Esito: `docs/M3.md` sez. 4.4 (mediano 21,33% ≥ 20%, VERDE,
+  con le fragilità dichiarate).
 
 ## 6. Limiti dichiarati di M0
 

@@ -325,3 +325,56 @@ lasciate globali «perche' prima erano uniche».
   della transformers pinnata 5.27.1 (FutureWarning, rimozione annunciata
   in 5.40): ancora pienamente funzionante nella versione pinnata,
   dichiarato in `docs/M3.md`.
+
+## 2026-12-26 — M3 — Procedura S3 sbagliata su due fronti, presa dalla validazione pre-misura dichiarata
+
+**Dove viveva**: `strumenti/misura_s3.py` (prima stesura, commit
+`7cc4abd`) e l'invocazione della baseline in `prove/gate_m3.sh`.
+
+**Il bug (doppio)**. La validazione pre-misura — dichiarata «parser non
+validato» in `docs/M3.md` e richiesta esplicitamente dall'umano prima di
+misurare — ha mostrato che la procedura S3 sarebbe stata sbagliata su due
+fronti:
+
+1. **Formato di output inesistente**. Il parser aspettava le righe
+   «prompt eval time = X ms / Y tokens (Z tokens per second)» di
+   llama-cli: la build b13721 in mode default stampa solo la riga
+   compatta «[ Prompt: X t/s | Generation: Y t/s ]». Le righe dettagliate
+   (ms, token, t/s per fase) escono da `llama-completion` con `--perf`
+   (righe `common_perf_print`). Senza la validazione il primo run sarebbe
+   uscito EXIT 2 «nessun numero inventato» — oppure, peor e, con un
+   parser piu' permissivo scritto alla cieca, numeri pescati male.
+2. **Perimetro sbagliato (il piu' grave)**: sia llama-cli sia
+   llama-completion, trovando un chat template nel GGUF, abilitano di
+   default il **conversation mode** e avvolgono il prompt nel template
+   («List two primary colors.», 5 token, ne diventa 13 con
+   `<|im_start|>user\n...`; il log lo dice esplicitamente: «chat template
+   is available, enabling conversation mode»). La baseline avrebbe
+   misurato un prompt diverso dai nostri input_ids: confronto non
+   valido. `llama-cli` non accetta `-no-cnv`; `llama-completion` si'.
+
+**Come si e' visto**: smoke run dichiarate (non misure S3) sulla build
+reale b13721 con il GGUF auto-convertito: conteggio token di prompt
+(13 invece di 5), riga di log del conversation mode, formato delle righe
+di timing. Il controllo automatico di parita' (token di prompt di
+llama.cpp vs nostri n_ids) e' ora nello strumento: ogni divergenza va
+nell'estratto ad alta voce.
+
+**Il fix** (commit `81a83df`, prima della misura canonica): parser
+riscritto sulle righe reali `common_perf_print` (verificato su output
+vero, incluse le spaziature di allineamento «runs   (« che la prima
+regex non catturava); baseline spostata su `llama-completion -no-cnv
+--perf --no-warmup` (stessa release b13721, stesso backend, `-t 1`;
+prompt grezzo = nostri token, verificato live); `--no-warmup` per
+parita' con il nostro run cold dichiarato; runner riordinato con S3
+subito dopo il banco per la sessione unica ravvicinata.
+
+**Lezione**: una procedura di misura non validata sulla build reale e'
+una procedura sbagliata finche' non e' provata contraria — dichiararla
+«non validata» e validarla PRIMA di misurare e' esattamente il metodo che
+dovrebbe evitare di pubblicare numeri belli ma senza senso.
+
+**Bug minore nello stesso strumento** (commit `58039e0`): `RAW_DIR`
+scritto come path POSIX («/c/tmp/...») fa scrivere a Python Windows in
+`C:\c\tmp\...` (path radicato sul drive corrente); solo dump grezzi,
+nessun numero toccato. Fix: path Windows esplicito.
