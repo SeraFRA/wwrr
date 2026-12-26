@@ -12,7 +12,7 @@ MUT=/c/tmp/wwrr-mutanti
 echo "== 1/3 compilazione (gcc -Wall -Wextra -Wpedantic -Werror -std=c11) =="
 mkdir -p build
 if ! gcc -Wall -Wextra -Wpedantic -Werror -std=c11 \
-    -o build/prova_loader.exe prove/prova_loader.c src/safetensors.c; then
+    -o build/prova_loader.exe prove/prova_loader.c src/safetensors.c src/json_min.c; then
     echo "COMPILAZIONE FALLITA (o warning: con -Werror sono errori)"
     exit 1
 fi
