@@ -26,9 +26,16 @@ gcc -std=c11 -O3 -o build/wwrr src/*.c -lm      # on Windows (MSYS2) add -lshell
 ./build/wwrr -n 40 "Once upon a time"
 ```
 
-This is the **base** model: it continues text, it does not chat, and at half a
-billion parameters it is often wrong. wwrr reproduces the model faithfully; it
-does not make it smarter.
+To chat, put the same files of
+[Qwen/Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct),
+plus `generation_config.json`, in `weights/instruct/`:
+
+```bash
+./build/wwrr --chat        # /nuova starts over, /esci quits
+```
+
+At half a billion parameters both models are often wrong. wwrr reproduces them
+faithfully; it does not make them smarter.
 
 ## Why "wwrr"
 
@@ -51,7 +58,8 @@ decision is declared by whoever calls.*
 
 ## What works, and how we know
 
-One model (Qwen2.5-0.5B), its original BF16 weights, CPU, greedy decoding.
+One model (Qwen2.5-0.5B, base and Instruct), its original BF16 weights, CPU,
+greedy decoding.
 Each chapter fixed its thresholds first, and each gate has been seen red on
 deliberately broken copies of the code. The documents are in Italian.
 
@@ -62,6 +70,7 @@ deliberately broken copies of the code. The documents are in Italian.
 | [M3](docs/M3.md) | greedy decoding with KV cache | 256 of 256 tokens, peak memory about 961 MiB |
 | [M4](docs/M4.md) | faster matrix product | 3.08x M3, 68.2% of llama.cpp on one thread |
 | [M5](docs/M5.md) | tokenizer and the `wwrr` program | same tokens as the reference on every Unicode character and 100,000 random texts |
+| [M6](docs/M6.md) | multi-turn chat on the Instruct weights | 1059 of 1059 tokens over 24 replies |
 
 CI repeats the correctness gates on every push, with the real weights. Speed
 is measured only on the machine described in docs/AMBIENTE.md, because CI
@@ -80,8 +89,8 @@ machines are shared.
 
 ## Current state
 
-- Not there yet: chat (it needs the Instruct weights), quantization,
-  multithreading, sampling, and the hidden-state interface for ddbb.
+- Not there yet: quantization, multithreading, sampling, and the hidden-state
+  interface for ddbb.
 - The original plan and its thresholds, approved on 2026-12-26 before the
   first line of code, are in [docs/DESIGN.md](docs/DESIGN.md).
 

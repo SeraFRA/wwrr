@@ -1,0 +1,33 @@
+# Estratto di prove/gate_m6.sh sul PC di docs/AMBIENTE.md, 2026-12-26.
+# gcc 16.1.0 (MSYS2 ucrt64), transformers 5.27.1, torch 2.16.0+cpu.
+# Due corse. La prima, sul commit 14aa428: passi 1-3 verdi, passo 4 rosso per
+# una prova sbagliata (didattica/post-mortem.md), EXIT 1. La seconda, sul
+# commit 8115c2b: solo passi 4 e 5, EXIT 0. Fra i due commit src/ e
+# prove/*.sh non cambiano. Il gate intero in una corsa sola non e' stato rifatto.
+#
+# Prima corsa, 14aa428
+  [OK]      C1 formato: 0 sbagliati su 20
+  [OK]      C2 messaggi ostili: 0 sbagliati su 20
+  [OK]      C3 stesso primo token: 0 sbagliati su 8
+  [OK]      C3 scarto massimo dei logits: 1.90735e-05 (soglia 0.1)
+  [OK]      C4 risposte: 0 sbagliati su 24
+  token identici al riferimento: 1059/1059
+  [OK]      C5 memoria fra i turni: 0 sbagliati su 24
+  velocita': 10.18 token/s, attesa media prima della risposta 0.85 s
+  riempita: 4086 token su 4096
+  [OK]      C6 messaggio che non entra: rifiutato, storia intatta: 0 sbagliati su 1
+  [OK]      C6 picco RSS: 1090.6 MiB (soglia 1413.4, 1,5x i pesi)
+mutante turno_aperto: rosso su C4 C5, come atteso
+mutante penalita_monca: rosso su C4, come atteso
+mutante speciali_accesi: rosso su C2, come atteso
+mutante turno_da_capo: rosso su C4 C5, come atteso
+#
+# Seconda corsa, 8115c2b
+  [OK]      C7 id di 24 risposte
+  [OK]      C7 testo uguale al riferimento
+  [OK]      C7 mai mezzo carattere
+  [OK]      C7 le risposte tagliate sono segnalate
+  [OK]      C6 conversazione piena, contesto 58: avvisi attesi 0
+  [OK]      C6 conversazione piena, contesto 57: avvisi attesi 1
+ESITO programma chat: VERDE
+GATE M5: VERDE
