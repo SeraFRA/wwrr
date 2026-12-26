@@ -1,0 +1,27 @@
+# Estratto di prove/gate_m5.sh sul PC di docs/AMBIENTE.md, 2026-12-26.
+# Commit e736ba5, gcc 16.1.0 (MSYS2 ucrt64), transformers 5.27.1,
+# tokenizers 0.23.3, Python 3.12.16. EXIT 0 in 4 minuti e 22 secondi.
+arena: 2150400 byte per 16000 chiavi, 4358144 per 32000
+ESITO V1: VERDE
+regola di taglio uguale a quella di transformers
+tokenizer.json: stessi id su 20200 testi
+vocabolario caricato in 0.051 s
+unicode.bin: 1112064 casi; id 0 diversi; ritorno 0; posizioni 0; flusso 0
+difficili.bin: 400 casi; id 0 diversi; ritorno 0; posizioni 0; flusso 0
+casuali.bin: 134155 casi; id 0 diversi; ritorno 0; posizioni 0; flusso 0
+V6 1 MB di testo: 0.051 s (soglia 1.0), 390160 token
+V6 una parola da 100 KB: 0.018 s (soglia 1.0), 12500 token
+V6 100 KB di accenti: 0.008 s (soglia 1.0), 75000 token
+ESITO tokenizer: VERDE
+mutante senza_nfc su unicode: rosso, id: 1120 diversi
+mutante senza_nfc su casuali: rosso, id: 39558 diversi
+mutante prima_coppia su casuali: rosso, id: 69071 diversi
+mutante spazio_finale su casuali: rosso, id: 18046 diversi
+mutante posizioni_nfc su casuali: rosso, posizioni: 21297 diversi
+V7 token identici al riferimento: 256/256
+ESITO programma: VERDE
+V8 picco RSS processo: 961.6 MiB
+V8 token identici al riferimento: 256/256
+V8 delta max [M3.2]: 0 (soglia <= 1e-06)
+V8 gate S1: VERDE; gate S2: VERDE (delta 2.09808e-05, top-1 8/8)
+GATE M5: VERDE
