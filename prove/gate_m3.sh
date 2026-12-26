@@ -2,15 +2,18 @@
 # Gate M3 completo di wwrr (docs/M3.md, gate preregistrati in sez. 2-3):
 # compila pulito con i flag di contratto (-Wall -Wextra -Wpedantic -Werror
 # -std=c11 -O2; MAI -ffast-math), gira il banco sul codice vero (atteso
-# VERDE, EXIT 0), compila e gira OGNI mutante fuori albero (atteso ROSSO,
-# EXIT != 0, con la firma della divergenza dichiarata), misura S3 contro
-# llama.cpp b13721 -t 1 (solo se WWRR_GGUF e' impostato: la provenance del
-# GGUF va dichiarata in docs/AMBIENTE.md PRIMA della misura; altrimenti
-# S3 NON ESEGUITO viene dichiarato ad alta voce), infine regressioni S1/S2
-# (forward.c e' stato esteso in M3: il gate S2 deve restare verde).
-# EXIT != 0 se una qualsiasi aspettativa fallisce. Codici: 1 = un gate
-# eseguito e' ROSSO (soglia fallita); 2 = gate INCOMPLETO (S3 non eseguito:
-# WWRR_GGUF non impostato — uno stato non verificato non e' verde).
+# VERDE, EXIT 0: correttezza 256/256, [M3.2], [M3.3], S4 e tempi della
+# nostra parte), pois SUBITO DOPO misura S3 contro llama.cpp b13721 -t 1
+# (llama-completion -no-cnv, vedi strumenti/misura_s3.py) — ordine voluto
+# per la SESSIONE UNICA RAVVICINATA dichiarata in docs/M3.md: i nostri
+# tempi e le run baseline sono a pochi secondi di distanza, prima dei
+# mutanti e delle regressioni che scaldano la macchina. Poi mutanti fuori
+# albero (attesi ROSSI, EXIT != 0, con la firma dichiarata) e regressioni
+# S1/S2 (forward.c e' stato esteso in M3: il gate S2 deve restare verde).
+# EXIT: 0 = tutto verde inclusa S3; 1 = un gate eseguito ROSSO (soglia
+# fallita, compresa S3 sotto il 20% — pubblicato comunque); 2 = INCOMPLETO
+# (S3 non eseguito: WWRR_GGUF non impostato — uno stato non verificato non
+# e' verde).
 # Uso: bash prove/gate_m3.sh [DIR_MUTANTI]
 #      WWRR_GGUF=/percorso/modello.gguf bash prove/gate_m3.sh   # con S3
 set -u
@@ -26,7 +29,7 @@ esac
 fail=0
 BANCO_OUT="${WWRR_BANCO_OUT:-/c/tmp/wwrr-m3-banco.txt}"
 
-echo "== 1/6 compilazione pulita del banco M3 =="
+echo "== 1/5 compilazione pulita del banco M3 =="
 mkdir -p build
 if ! gcc $CFLAGS -o build/prova_decode.exe \
     prove/prova_decode.c src/decode.c src/forward.c src/safetensors.c src/json_min.c \
@@ -36,7 +39,7 @@ if ! gcc $CFLAGS -o build/prova_decode.exe \
 fi
 echo "compilazione pulita: zero warning"
 
-echo "== 2/6 banco sul codice vero (atteso VERDE, EXIT 0) =="
+echo "== 2/5 banco sul codice vero (atteso VERDE, EXIT 0) =="
 if ./build/prova_decode.exe weights/config.json weights/model.safetensors \
         fixture/generazione_riferimento.json > "$BANCO_OUT" 2>&1; then
     echo "codice vero: VERDE (EXIT 0) OK"
@@ -48,13 +51,28 @@ fi
 grep -E "token identici al riferimento:|delta max \[M3.2\]|picco RSS processo|ESITO M3" \
     "$BANCO_OUT" | sed 's/^/    /'
 
-echo "== 3/6 creazione mutanti fuori albero =="
+echo "== 3/5 misura S3 SUBITO DOPO il banco (sessione unica ravvicinata) =="
+S3_ESEGUITO=0
+if [ -n "${WWRR_GGUF:-}" ]; then
+    S3_ESEGUITO=1
+    if "$PY" strumenti/misura_s3.py --banco "$BANCO_OUT" --gguf "$WWRR_GGUF" \
+            --out prove/estratto_s3.tsv; then
+        echo "S3: EXIT 0 (soglia rispettata)"
+    else
+        echo "S3: EXIT != 0 (soglia non rispettata o errore di misura) -> GATE ROSSO"
+        fail=1
+    fi
+else
+    echo "S3 NON ESEGUITO in questo run: WWRR_GGUF non impostato."
+    echo "La provenance del GGUF (repo/revisione/sha256, variante e perche') va"
+    echo "dichiarata in docs/AMBIENTE.md PRIMA della misura — vedi docs/M3.md sez. 2."
+fi
+
+echo "== 4/5 mutanti fuori albero (creazione + ogni mutante ROSSO con firma) =="
 if ! "$PY" strumenti/crea_mutanti_m3.py "$MUT"; then
     echo "CREAZIONE MUTANTI FALLITA"
     exit 1
 fi
-
-echo "== 4/6 ogni mutante deve essere ROSSO per il motivo dichiarato =="
 for m in rope_pos_sbagliata cache_v_non_scritta cache_non_azzerata; do
     d="$MUT/$m"
     echo "--- mutante $m ---"
@@ -107,24 +125,7 @@ for m in rope_pos_sbagliata cache_v_non_scritta cache_non_azzerata; do
     esac
 done
 
-echo "== 5/6 misura S3 contro llama.cpp b13721 -t 1 =="
-S3_ESEGUITO=0
-if [ -n "${WWRR_GGUF:-}" ]; then
-    S3_ESEGUITO=1
-    if "$PY" strumenti/misura_s3.py --banco "$BANCO_OUT" --gguf "$WWRR_GGUF" \
-            --out prove/estratto_s3.tsv; then
-        echo "S3: EXIT 0 (soglia rispettata)"
-    else
-        echo "S3: EXIT != 0 (soglia non rispettata o errore di misura) -> GATE ROSSO"
-        fail=1
-    fi
-else
-    echo "S3 NON ESEGUITO in questo run: WWRR_GGUF non impostato."
-    echo "La provenance del GGUF (repo/revisione/sha256, variante e perche') va"
-    echo "dichiarata in docs/AMBIENTE.md PRIMA della misura — vedi docs/M3.md sez. 2."
-fi
-
-echo "== 6/6 regressioni gate S1 e S2 (forward.c esteso in M3) =="
+echo "== 5/5 regressioni gate S1 e S2 (forward.c esteso in M3) =="
 if bash prove/gate_s1.sh > /c/tmp/wwrr-m3-gate_s1.txt 2>&1; then
     echo "gate S1: VERDE OK"
 else
