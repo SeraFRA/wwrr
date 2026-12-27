@@ -69,14 +69,24 @@ class Lettore:
     def _disponi(self):
         # Embedding, lm_head, giunture e strati 0-19 sul primo, il resto sul
         # secondo: circa 8 GB in fp32 per parte.
-        strati = self.modello.model.layers
-        self.modello.to(self.primo)
-        for i, strato in enumerate(strati):
+        # Il modello intero, 15,3 GiB, non passa mai da una GPU sola.
+        interno = self.modello.model
+        for i, strato in enumerate(interno.layers):
             dove = self.primo if i < 20 else self.secondo
             strato.to(dove)
             self._aggancia(strato, dove)
-        self._aggancia(self.modello.model.state_update, self.primo)
-        self._aggancia(self.modello.model.norm_f, self.primo)
+        for padre in (self.modello, interno):
+            for nome, figlio in padre.named_children():
+                if figlio is not interno and nome != "layers":
+                    figlio.to(self.primo)
+        self._aggancia(interno.state_update, self.primo)
+        self._aggancia(interno.norm_f, self.primo)
+        attesi = {torch.device(self.primo), torch.device(self.secondo)}
+        fuori = [k for k, v in list(self.modello.named_parameters())
+                 + list(self.modello.named_buffers())
+                 if v.device not in attesi]
+        if fuori:
+            raise ValueError("fuori posto: %s" % fuori[:5])
 
     @staticmethod
     def _aggancia(modulo, dove):
@@ -253,6 +263,14 @@ def dory(modo, nemo, uscita, pesi):
         torch.manual_seed(7)
         note, domande = note[:40], domande[:20]
         lettore = Lettore(nemo, configura(nemo, pesi, True), ("cpu", "cpu"))
+        # NVIDIA azzera le teste del condizionamento all'inizio: con quelle a
+        # zero i giri dopo il primo non muovono lo stato e D1 non morde.
+        with torch.no_grad():
+            spente = [p for p in lettore.modello.parameters()
+                      if not p.any()]
+            for p in spente:
+                p.normal_(std=0.05)
+        rapporto["teste_accese"] = len(spente)
         # Giro completo dei pesi: salvati, azzerati, ricaricati.
         from safetensors.torch import save_file
         giro = uscita / "pesi-finti"
