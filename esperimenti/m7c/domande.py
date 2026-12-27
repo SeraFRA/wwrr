@@ -85,7 +85,8 @@ def costruisci():
     for chiave, valore in disturbo:
         if chiave.startswith("oggetti/"):
             dove.setdefault(valore.split(" si trova ")[0], []).append(chiave)
-    for cosa in sorted(c for c, k in dove.items() if len(k) == 1)[:FACILI]:
+    uniche = sorted(c for c, k in dove.items() if len(k) == 1)
+    for cosa in sorte.sample(uniche, min(FACILI, len(uniche))):
         facili.append({"domanda": "dove si trova %s?" % cosa,
                        "giusta": dove[cosa][0]})
     if len(facili) != FACILI:
