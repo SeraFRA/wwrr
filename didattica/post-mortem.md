@@ -440,3 +440,23 @@ secondo rileggendo il codice prima di spendere quota GPU.
 
 **Lezione**: un collaudo in piccolo dice solo quello che il piccolo contiene.
 Conviene scrivere accanto che cosa non puo' vedere.
+
+## 2026-12-27 — M7b — una controprova pensata per un solo tipo di lettore
+
+**Dove viveva**: `esperimenti/m7b/misura.py`, controprova di S5.
+
+**Il bug**. S5 controlla che la risposta non trapeli dal testo. La controprova
+la copia nella domanda e pretende di vederla trovata, anche da Dory tradotto.
+Quel lettore pero' legge solo l'ultimo token e, a quanto pare, tiene il senso
+della richiesta e non le parole: la risposta copiata la trova nel 5% dei casi.
+
+**Impatto**. Misura non valida, con 1,67 ore di GPU gia' spese. I numeri di
+T1-T4 restano osservazioni. Nessuna soglia e' stata cambiata dopo.
+
+**Come si e' visto**: `misura.py` e' uscito con 1. Il collaudo su vettori finti
+non poteva vederlo: li' ogni lettore era la nota giusta piu' del rumore, quindi
+la copia la trovavano tutti.
+
+**Lezione**: una controprova va provata su un lettore vero prima di dipenderne.
+Qui bastavano le 40 domande «copia», lette in coda al collaudo, senza guardare
+la raccolta di misura.

@@ -177,3 +177,68 @@ Nessuna soglia cambia. Si fissa quello che il progetto lasciava aperto.
   può essere anche per questo.
 - Le conversazioni le ha scritte Claude, che conosce l'ipotesi. Sono fissate
   dall'impronta prima di vedere qualunque vettore.
+
+---
+
+## Risultato del 27-12-2026: misura non valida, con un indizio forte
+
+**Per le nostre regole questa misura non è valida.** Le soglie S1-S5 sono verdi,
+ma una controprova è rossa. Quindi T1-T4 si riportano come osservati e **non
+come risultati acquisiti**. Numeri in `esperimenti/m7b/estratto.txt`.
+
+| Chi cerca | Parafrasi | Conversazioni |
+|---|---|---|
+| Prefetch di oggi | 2,0% | 0,5% |
+| Dory grezzo | 9,0% | 1,0% |
+| e5-small | 11,5% | 4,0% |
+| Dory che scrive, poi e5 | 17,0% | **9,5%** |
+| Qwen2.5-0.5B tradotto | 19,0% | 6,0% |
+| **Dory tradotto** | **31,5%** | 9,0% |
+
+*Quante volte la nota giusta è fra le 4 proposte, su 200 domande per colonna.*
+
+| | Serviva | Osservato |
+|---|---|---|
+| T1, Dory tradotto contro grezzo, parafrasi | +10, p < 0,05 | +22,5, p = 1e-7 |
+| T2, Dory tradotto contro e5, parafrasi | non più di 5 sotto | 20 sopra |
+| T3, conversazioni, contro Dory che scrive ed e5 | +10 su entrambi | **-0,5 e +5: rossa** |
+| T4, Qwen tradotto contro e5, tutto | non più di 5 sotto | 4,8 sopra |
+
+### Che cosa è andato storto
+
+La controprova di S5 copia la risposta in coda a una domanda «legame» e pretende
+che il lettore la trovi. e5 la trova nel 97,5% dei casi, Dory tradotto nel 5%:
+sotto il 10% richiesto. Il programma, scritto prima della corsa, la voleva per
+entrambi. Non si cambia dopo aver visto i numeri.
+
+**Una spiegazione possibile, guardata dopo.** Con lo stato dell'ultimo token
+tutte le varianti tradotte stanno fra 0 e 5%, con la media dei token arrivano al
+30%, e Dory grezzo la trova nel 77,5% dei casi. Sembra che il traduttore tenga
+**che cosa si sta chiedendo** e butti le parole del testo. Se è così il controllo
+era sbagliato per questo lettore, non il lettore. Ma resta da dimostrare: finché
+non lo è, S5 per Dory prova poco.
+
+### Che cosa suggerisce
+
+- **Il traduttore funziona sulle parafrasi.** Vale anche contro la versione di e5
+  migliore a posteriori, 23,5%, ma il vantaggio scende da 20 a 8 punti. Il +20 di
+  T2 è quindi generoso: la variante di e5 era stata scelta per un soffio.
+- **L'ipotesi delle sfumature non passa la sua prova.** Sulle conversazioni lo
+  stato e la frase scritta danno lo stesso risultato.
+- **Però sulle parafrasi lo stato batte la frase scritta** dallo stesso Dory,
+  31,5% contro 17%. Non era una soglia: è un indizio, da verificare.
+- **Anche Qwen da 0,5B** fa meglio di e5 qui. È il modello che wwrr sa già far
+  girare.
+- Le conversazioni restano difficili per tutti: nove volte su dieci la nota
+  giusta non è fra le quattro.
+
+**La previsione** diceva T1 verde e T3 rosso: gli osservati sono quelli. Non
+avevo previsto che Dory superasse e5 sulle parafrasi.
+
+### Passo proposto
+
+Una conferma piccola: traduttori **già allenati e congelati**, domande nuove, un
+controllo S5 adatto anche a chi non tiene le parole. Soglie da approvare prima.
+Niente allenamento, quindi pochi minuti di GPU.
+
+Costo di questa corsa: 1,67 ore di GPU sulle 3 concesse.
