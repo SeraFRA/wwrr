@@ -21,6 +21,7 @@ import domande
 from misura import K, mcnemar, trovate  # noqa: E402  (da m7a)
 
 IMPRONTA = "e563081c337fc50578b1ceeaa6c9066b0c0b6f59ec86546f6de1513a710794b0"
+DOMANDE = "33379c20302ad3fcdc410326e2bb288a5c77b3d78bb8fe813bfa11af8ebc8535"
 # lettore: (file, traduttore o None, centrata)
 LETTORI = {
     "dory": ("dory", "dory|richiesta giro4 ultimo, 3 passate", False),
@@ -36,8 +37,9 @@ def main():
         raise SystemExit("traduttori diversi da quelli di M7b")
     matrici = np.load(pesi)
     dati, errori = domande.costruisci()
-    if errori:
-        raise SystemExit("domande rifiutate")
+    testo = json.dumps(dati, ensure_ascii=False, indent=1) + "\n"
+    if errori or hashlib.sha256(testo.encode()).hexdigest() != DOMANDE:
+        raise SystemExit("domande diverse da quelle fissate")
     vettori_note = np.load(cartella / "note.npz")
 
     def colpi(lettore, insieme, acerbo=False):

@@ -98,3 +98,18 @@ ignorarla. Una domanda diretta, invece, deve funzionare per tutti.
 L'approvazione delle soglie, fino a 1 ora di quota Kaggle e il permesso di far
 scrivere 200 domande a Mistral. Il lavoro resta sul ramo `m7b-traduttore`. Su
 main solo dopo un altro sì.
+
+## Testi, fissati prima della corsa
+
+- Insieme completo (`domande.py`): sha256
+  `33379c20302ad3fcdc410326e2bb288a5c77b3d78bb8fe813bfa11af8ebc8535`.
+- `mistral.tsv`: sha256
+  `040f0314e37a99125059f6978ef0613ab29c307ffae2283fa512b9b3fbe9ab4a`. Scritto da
+  mistral-5-0-flash in cinque conversazioni nuove, una per tema, il 27 dicembre
+  2026. 300 righe, 295 buone (3 doppie, 2 con parole in comune), prime 200 prese
+  senza ritocchi: casa 59, lavoro 57, informatica 60, viaggi e cucina 24, scuola
+  e tempo libero 0.
+- Limite noto prima della corsa: alcune domande di Mistral si somigliano e hanno
+  note diverse, per esempio due sulla bici parcheggiata. Un lettore puo' trovare
+  una nota sensata e risultare in errore. Vale per tutti i lettori. Nessuna
+  domanda e' stata tolta.
