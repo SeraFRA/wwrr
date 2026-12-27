@@ -3,7 +3,9 @@
 Riusa il Lettore di M7a. Una cosa cambia: il Gated DeltaProduct di riferimento
 scorre un token per volta e una sequenza per volta. Qui le sequenze di un lotto
 avanzano insieme, con gli stessi conti; S1 confronta i logits con quelli del
-ciclo di riferimento.
+ciclo di riferimento. La richiesta, uguale per tutti, si legge una volta sola:
+ogni messaggio riparte dalla memoria di NVIDIA (Dory2Cache). S1 controlla anche
+questo.
 
 Uso: python stati.py prova|dory NEMO SQUAD USCITA PESI
      python stati.py altri      -    SQUAD USCITA [quante]
@@ -13,6 +15,7 @@ Uso: python stati.py prova|dory NEMO SQUAD USCITA PESI
 EXIT 0 verde, 1 rosso.
 """
 
+import copy
 import json
 import sys
 import time
@@ -28,6 +31,8 @@ import estrai  # noqa: E402  (da m7a, messo nel percorso da testi)
 GIRI = 4
 FRASE_MAX = 24
 TOKEN_LOTTO = 6000
+LOTTO_MEMORIA = 48  # righe: ognuna tiene circa 44 MB di memoria di Dory
+TETTO_STATI = 100 * 60  # secondi: oltre questa stima ci si ferma subito
 QWEN = "Qwen/Qwen2.5-0.5B-Instruct"
 QWEN_REV = "7ae557604adf67be50417f59c2c2f167def9a775"
 RICHIESTA = """\
@@ -48,7 +53,9 @@ def gdp_a_schiera(query, key, value, log_decay, beta, cu_seqlens,
     """_gdp_loop di NVIDIA con le sequenze del lotto affiancate."""
     from nemo_automodel.components.models.dory2 import gdp
     if initial_state is not None or output_final_state or cp_context:
-        raise ValueError("a_schiera: solo sequenze intere, senza memoria")
+        # La prima lettura della richiesta: una riga sola, basta il riferimento.
+        return gdp._gdp_loop(query, key, value, log_decay, beta, cu_seqlens,
+                             initial_state, output_final_state, cp_context)
     token, teste_k, dim_k = query.shape
     passi = key.shape[0] // token
     teste_v, dim_v = value.shape[1:]
@@ -106,26 +113,59 @@ class Lettore(estrai.Lettore):
         return self.stati, self.finale
 
     @torch.inference_mode()
-    def scrivi(self, righe, fine, massimo):
-        """Continua ogni riga, greedy, fino a un a capo o a `massimo` token."""
-        righe = [list(r) for r in righe]
-        nuovi = [[] for _ in righe]
-        vivi = list(range(len(righe)))
-        for _ in range(massimo):
-            _, finale = self.scorri([righe[i] for i in vivi])
-            ultimi = np.cumsum([len(righe[i]) for i in vivi]) - 1
-            logits = self.modello.lm_head(
-                finale[torch.as_tensor(ultimi, device=finale.device)])
-            ancora = []
-            for i, t in zip(vivi, logits.argmax(-1).tolist()):
-                righe[i].append(t)
-                nuovi[i].append(t)
-                if not fine(nuovi[i]):
-                    ancora.append(i)
-            vivi = ancora
-            if not vivi:
-                break
-        return nuovi
+    def continua(self, righe, memoria):
+        """Righe di pari lunghezza che proseguono la memoria. Restituisce lo
+        stato dell'ultimo token a ogni giro e i logits che lo seguono."""
+        ids = torch.tensor(righe, device=self.primo)
+        self.stati, self.imponi, self.giri = [], None, GIRI
+        self.modello(input_ids=ids, past_key_values=memoria, use_cache=True,
+                     num_loops=GIRI, compute_logits=False)
+        if len(self.stati) != GIRI + 1:
+            raise ValueError("stati letti: %d" % len(self.stati))
+
+        def ultimi(x):
+            return x.view(*ids.shape, -1)[:, -1]
+        return ([ultimi(s) for s in self.stati],
+                self.modello.lm_head(ultimi(self.finale)))
+
+    def con_richiesta(self, righe, massimo=0, fine=None):
+        """Per ogni riga lo stato ai giri 1 e 4 sull'ultimo token e, se
+        `massimo` > 0, i token scritti dopo: greedy, fino a che `fine`."""
+        from nemo_automodel.components.models.dory2.streams import Dory2Cache
+        # Il pezzo uguale per tutti si legge una volta.
+        comune = 0
+        while (comune < min(map(len, righe)) - 1
+               and len({r[comune] for r in righe}) == 1):
+            comune += 1
+        inizio = Dory2Cache()
+        self.continua([righe[0][:comune]], inizio)
+        per_lunghezza = {}
+        for i, r in enumerate(righe):
+            per_lunghezza.setdefault(len(r), []).append(i)
+        stati, scritti = {}, [[] for _ in righe]
+        for _, gruppo in sorted(per_lunghezza.items()):
+            for da in range(0, len(gruppo), LOTTO_MEMORIA):
+                qui = gruppo[da:da + LOTTO_MEMORIA]
+                memoria = copy.deepcopy(inizio)
+                memoria.reorder_cache(torch.zeros(len(qui), dtype=torch.long))
+                letti, logits = self.continua(
+                    [righe[i][comune:] for i in qui], memoria)
+                for giro in (1, GIRI):
+                    x = letti[giro].float().cpu().numpy()
+                    nome = "giro%d ultimo" % giro
+                    if nome not in stati:
+                        stati[nome] = np.zeros((len(righe), x.shape[1]),
+                                               np.float32)
+                    stati[nome][qui] = x
+                for passo in range(massimo):
+                    nuovi = logits.argmax(-1).tolist()
+                    for i, n in zip(qui, nuovi):
+                        scritti[i].append(n)
+                    if (passo + 1 == massimo
+                            or all(fine(scritti[i]) for i in qui)):
+                        break
+                    _, logits = self.continua([[n] for n in nuovi], memoria)
+        return stati, scritti
 
 
 def lotti(righe, tetto=TOKEN_LOTTO, massimo=128):
@@ -141,8 +181,8 @@ def lotti(righe, tetto=TOKEN_LOTTO, massimo=128):
         yield lotto
 
 
-def stati_di(lettore, righe, media):
-    """{variante: [testi, canali]} per i giri 1 e 4."""
+def stati_di(lettore, righe):
+    """{variante: [testi, canali]} per i giri 1 e 4, ultimo token e media."""
     fuori = {}
     for lotto in lotti(righe):
         stati, _ = lettore.scorri([righe[i] for i in lotto])
@@ -151,10 +191,9 @@ def stati_di(lettore, righe, media):
         for giro in (1, GIRI):
             s = stati[giro].float()
             ultimi = s[torch.as_tensor(fine - 1, device=s.device)]
-            pezzi = {"giro%d ultimo" % giro: ultimi}
-            if media:
-                pezzi["giro%d media" % giro] = torch.stack(
-                    [p.mean(0) for p in s.split(lunghezze)])
+            pezzi = {"giro%d ultimo" % giro: ultimi,
+                     "giro%d media" % giro: torch.stack(
+                         [p.mean(0) for p in s.split(lunghezze)])}
             for nome, x in pezzi.items():
                 if nome not in fuori:
                     fuori[nome] = np.zeros((len(righe), x.shape[1]),
@@ -224,9 +263,21 @@ def dory(modo, nemo, squad, uscita, pesi):
     lenti, _ = lettore.leggi(otto, GIRI)
     lettore.nuclei["torch"] = gdp_a_schiera
     s1["scarto_dal_riferimento"] = float((svelti - lenti).abs().max())
+    # La stessa richiesta letta intera e a partire dalla memoria.
+    chiesti = [ids(RICHIESTA % t) for t in domande["misura"][:8]]
+    interi, stati = lettore.leggi(chiesti, GIRI)
+    fine = np.cumsum([len(r) for r in chiesti]) - 1
+    a_memoria, primi = lettore.con_richiesta(chiesti, 1, lambda n: True)
+    vero = stati[GIRI][torch.as_tensor(fine, device=stati.device)].cpu()
+    s1["scarto_con_memoria"] = float(
+        (vero - torch.from_numpy(a_memoria["giro4 ultimo"])).abs().max()
+        / vero.abs().max())
+    s1["stesso_token"] = primi == [[int(x)] for x in interi.argmax(-1)]
     rapporto["s1"] = s1
     verde = (s1["scarto"] <= estrai.SOGLIA_D1 < s1["scarto_giro_sbagliato"]
-             and s1["scarto_dal_riferimento"] <= estrai.SOGLIA_D1)
+             and s1["scarto_dal_riferimento"] <= estrai.SOGLIA_D1
+             and s1["scarto_con_memoria"] <= estrai.SOGLIA_D1
+             and s1["stesso_token"])
     print("S1", "OK" if verde else "ROSSO", s1, flush=True)
     if not verde:
         # Stati sbagliati: inutile spendere il resto della quota.
@@ -239,34 +290,44 @@ def dory(modo, nemo, squad, uscita, pesi):
         rapporto["secondi_" + nome] = round(time.time() - inizio, 1)
         print(nome, "a", rapporto["secondi_" + nome], "s", flush=True)
 
-    # Prima quello che serve di piu': se il tempo finisce si vede subito.
-    for nome in ("scelta", "misura"):
-        for v, x in stati_di(lettore, [ids(t) for t in note[nome]],
-                             True).items():
+    in_nota = {n: [ids(t) for t in note[n]] for n in ("scelta", "misura")}
+    nude = {n: [ids(t) for t in elenco] for n, elenco in domande.items()}
+    for nome, righe in in_nota.items():
+        for v, x in stati_di(lettore, righe).items():
             dati["note-%s|nuda %s" % (nome, v)] = x
-    for nome, elenco in domande.items():
-        for v, x in stati_di(lettore, [ids(t) for t in elenco], True).items():
+    # Stima dal primo pezzo vero: le domande si leggono due volte, nude e con
+    # la richiesta, che aggiunge pochi token dopo il messaggio.
+    fatti = sum(len(r) for e in in_nota.values() for r in e)
+    restano = sum(2 * len(r) + 8 for e in nude.values() for r in e)
+    al_token = (time.time() - inizio) / fatti
+    rapporto["ms_per_token"] = round(1000 * al_token, 2)
+    rapporto["stima_secondi"] = round(al_token * restano)
+    print("stima", rapporto["stima_secondi"], "s per", restano, "token",
+          flush=True)
+    if not prova and rapporto["stima_secondi"] > TETTO_STATI:
+        (uscita / "rapporto.json").write_text(json.dumps(rapporto, indent=1))
+        print("troppo lento: mi fermo prima di spendere la quota")
+        return 1
+    for nome, righe in nude.items():
+        for v, x in stati_di(lettore, righe).items():
             dati["%s|nuda %s" % (nome, v)] = x
     segna("nuda")
-    for nome, elenco in domande.items():
-        righe = [ids(RICHIESTA % t) for t in elenco]
-        for v, x in stati_di(lettore, righe, False).items():
-            dati["%s|richiesta %s" % (nome, v)] = x
-    segna("richiesta")
-    np.savez(uscita / "dory.npz", **{k: x.astype(np.float32)
-                                     for k, x in dati.items()})
+    # Dalle raccolte di prova Dory scrive anche la frase; dalle coppie per
+    # allenare serve solo lo stato.
     frasi = {}
-    for nome in ("scelta", "misura", "copia"):
-        righe = [ids(RICHIESTA % t) for t in domande[nome]]
-        scritte = [None] * len(righe)
-        for lotto in lotti(righe):
-            for i, nuovi in zip(lotto, lettore.scrivi(
-                    [righe[i] for i in lotto],
-                    lambda n: "\n" in tok.decode(n).lstrip(),
-                    2 if prova else FRASE_MAX)):
-                scritte[i] = tok.decode(nuovi).strip().split("\n")[0].strip()
-        frasi[nome] = scritte
-    segna("frasi")
+    for nome in ("scelta", "misura", "copia", "tenute", "impara"):
+        scrive = nome not in ("tenute", "impara")
+        stati, scritti = lettore.con_richiesta(
+            [ids(RICHIESTA % t) for t in domande[nome]],
+            (3 if prova else FRASE_MAX) if scrive else 0,
+            lambda n: "\n" in tok.decode(n).lstrip())
+        for v, x in stati.items():
+            dati["%s|richiesta %s" % (nome, v)] = x
+        if scrive:
+            frasi[nome] = [tok.decode(n).strip().split("\n")[0].strip()
+                           for n in scritti]
+        segna("richiesta_" + nome)
+    np.savez(uscita / "dory.npz", **dati)
     (uscita / "frasi.json").write_text(
         json.dumps(frasi, ensure_ascii=False, indent=1) + "\n",
         encoding="utf-8")

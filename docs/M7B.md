@@ -166,6 +166,12 @@ Nessuna soglia cambia. Si fissa quello che il progetto lasciava aperto.
 - **Più sequenze insieme.** Il Gated DeltaProduct di riferimento scorre una
   sequenza per volta. Qui quelle di un lotto avanzano affiancate, con gli stessi
   conti. S1 controlla anche questo: logits uguali al riferimento entro 1e-3.
+- **La richiesta si legge una volta sola.** È uguale per tutti: ogni messaggio
+  riparte dalla memoria di generazione di NVIDIA (`Dory2Cache`). Senza, a stima,
+  la corsa avrebbe rischiato di non finire nel tempo concesso. S1 confronta gli
+  stati così ottenuti con quelli di una lettura intera, entro 1e-3 relativo.
+- **Tempo**: la corsa si ferma da sé a 150 minuti, e subito dopo le note se la
+  stima per gli stati supera 100 minuti.
 - **Paragrafi lunghi, note corte.** Il traduttore si allena su paragrafi di
   enciclopedia tradotti dall'inglese e si prova su note di una riga. Se va male,
   può essere anche per questo.
