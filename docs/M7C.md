@@ -1,0 +1,100 @@
+# M7c: il traduttore funziona davvero sulle parafrasi?
+
+*Progetto del 27-12-2026. Soglie approvate da fra lo stesso giorno, prima di
+scrivere codice e di misurare. Segue M7b, la cui misura non è valida.*
+
+## In breve
+
+M7b ha dato un indizio forte ma non un risultato: un controllo è uscito rosso.
+Qui si rifà la sola parte promettente, le **parafrasi**, con tutto già fissato:
+stessi traduttori, nessun allenamento, nessuna variante da scegliere. Cambiano
+le domande, che sono nuove, e il controllo difettoso.
+
+## Chi si confronta
+
+Tutti propongono 4 note. Le varianti sono decise adesso.
+
+| Lettore | Variante, fissa | In M7b |
+|---|---|---|
+| **Dory tradotto** | con la richiesta, giro 4, ultimo token, 3 passate | 31,5% |
+| Dory che scrive | la sua frase, letta da e5 | 17,0% |
+| e5 senza traduttore | centrata | 11,5% |
+| e5 tradotto | 30 passate, la migliore vista a posteriori | 23,5% |
+| **Qwen2.5-0.5B-Instruct tradotto** | con la richiesta, ultimo strato, 10 passate | 19,0% |
+| Prefetch di oggi | | 2,0% |
+
+Contro e5 bisogna battere **entrambe** le versioni. In M7b la variante di e5
+era stata scelta per un soffio e aveva reso il confronto troppo facile.
+
+I traduttori sono quelli di M7b, file `traduttori.npz`, sha256
+`e563081c337fc50578b1ceeaa6c9066b0c0b6f59ec86546f6de1513a710794b0`.
+
+## I testi
+
+- **400 parafrasi nuove**, senza parole in comune con la nota giusta. 200 le
+  scrivo io e **200 Mistral**, dal PC di fra. Finora le domande le ha scritte
+  tutte chi conosce l'ipotesi: così si vede se il risultato dipende dall'autore.
+  Le due metà si riportano anche separate.
+- **40 domande facili**, che chiedono in modo diretto una nota di disturbo. Per
+  esempio «dove si trova la lanterna di Amedeo?».
+- **40 domande «legame»** e le **200 parafrasi di M7b**, già viste: servono solo
+  ai controlli.
+- 400 note di disturbo nuove. Impronta sha256 fissata prima di ogni corsa.
+
+## Soglie
+
+**Prima i controlli.** Si leggono da soli. Se uno è rosso le 400 domande nuove
+**non si aprono**, e restano buone per un altro tentativo.
+
+| | Soglia |
+|---|---|
+| **C1** | È lo stesso lettore: sulle 200 parafrasi di M7b Dory tradotto rifà 31,5%, scarto massimo 1 punto |
+| **C2** | Il controllo sa mordere: sulle 40 domande facili Dory tradotto, Qwen tradotto e le due versioni di e5 trovano la nota almeno nel 50% dei casi |
+| **C3** | La risposta non trapela: sulle 40 domande «legame» nessuno supera il 10% |
+| **C4** | Le domande nuove sono difficili: il prefetch di oggi trova al massimo il 30% |
+
+C2 prende il posto della controprova sbagliata di M7b. Quella copiava la
+risposta nella domanda, e un lettore che tiene il senso della richiesta può
+ignorarla. Una domanda diretta, invece, deve funzionare per tutti.
+
+**Poi i risultati**, sulle 400 domande nuove, una volta sola.
+
+| | Soglia | Che cosa vuol dire |
+|---|---|---|
+| **V1** | Dory tradotto almeno **5 punti** sopra entrambe le versioni di e5, McNemar p < 0,01 contro ognuna | il traduttore serve davvero |
+| **V2** | Dory tradotto almeno **5 punti** sopra Dory che scrive, p < 0,01 | sulle parafrasi, scrivere fa perdere qualcosa |
+| **V3** | Qwen tradotto non più di **5 punti** sotto la migliore delle due versioni di e5 | wwrr può cercare senza un secondo modello |
+
+**La mia previsione**: V1 e V2 verdi, V3 in bilico.
+
+**Controprova.** Un traduttore non allenato deve far diventare rosso C2.
+
+## Che cosa succede dopo
+
+| Esito | Passo proposto |
+|---|---|
+| V3 verde | si progetta il traduttore dentro wwrr con Qwen: è la strada usabile sul PC |
+| V1 verde, V3 rosso | il principio vale, ma serve un modello più grande di quello che wwrr fa girare |
+| V1 rosso | si chiude qui. Restano le associazioni imparate dall'uso |
+
+## Costi
+
+- **Tetto: 1 ora di GPU.** La stima è circa mezz'ora: quasi tutta per caricare
+  Dory e far scrivere le frasi. Ne restano 27,02 fino al 2 gennaio. In più c'è la
+  coda, che l'ultima volta è durata due ore e mezza.
+- I traduttori si applicano sul PC, in pochi secondi.
+- Qualche richiesta a Mistral con l'abbonamento di fra. Riceve solo le regole
+  per scrivere le domande, niente di personale.
+
+## Che cosa non misura
+
+- Le conversazioni in cui il bisogno si intuisce. In M7b lì erano deboli tutti,
+  9% al massimo: serve un'altra idea, non una conferma.
+- Le note vere di fra: anche qui i testi sono inventati.
+- La velocità. Dory resta troppo lento per il PC.
+
+## Che cosa serve da fra
+
+L'approvazione delle soglie, fino a 1 ora di quota Kaggle e il permesso di far
+scrivere 200 domande a Mistral. Il lavoro resta sul ramo `m7b-traduttore`. Su
+main solo dopo un altro sì.
