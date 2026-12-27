@@ -152,3 +152,9 @@ Nessuna soglia cambia. Si fissa quello che il progetto lasciava aperto.
   somiglianza la nota giusta conta come ultima, mai come prima.
 - **D7**: per il giro solo conta lo stato dopo quel giro, non quello
   d'ingresso, che è lo stesso per tutti.
+- **D2**: le note si rileggono in lotti diversi, con lo stesso prefisso delle
+  note. Serve a scoprire vettori rotti, non a giudicare il lettore.
+- **Precisione**: fp32 e Gated DeltaProduct `torch`, il riferimento. `fla` in
+  fp32 passerebbe dal BF16, che le T4 non hanno.
+- **e5-small** usa la media dei token, come vuole la sua scheda. Qwen usa lo
+  strato 12 e l'ultimo, come nella prova precedente.
