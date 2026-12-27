@@ -419,3 +419,24 @@ messaggio compare a 57 posti e non a 58.
 **Il fix**: la prova controlla il bordo esatto da entrambi i lati, 58 senza
 avviso e 57 con un avviso solo. Prima bastava che la parola «piena» comparisse
 da qualche parte.
+
+## 2026-12-27 — M7a — un collaudo che non poteva mordere, e uno cieco
+
+**Dove viveva**: `esperimenti/m7a/estrai.py`, collaudo su CPU con un modello
+minuscolo.
+
+**Il primo bug**. Il guasto messo apposta per D1 scambiava lo stato del giro 3
+con quello del giro 4, e il risultato non cambiava. NVIDIA azzera all'inizio
+le teste che regolano i giri: in un modello appena creato i giri dopo il
+primo non muovono niente, quindi i due stati erano identici. Ora il collaudo
+le accende con valori a caso.
+
+**Il secondo bug**. Il modello intero, 15,3 GiB in fp32, passava tutto dalla
+prima GPU da 15 GiB prima di essere diviso in due. Il collaudo non poteva
+vederlo, perche' su CPU i due dispositivi sono lo stesso.
+
+**Come si e' visto**: il primo perche' il gate pretende di vedere il rosso, il
+secondo rileggendo il codice prima di spendere quota GPU.
+
+**Lezione**: un collaudo in piccolo dice solo quello che il piccolo contiene.
+Conviene scrivere accanto che cosa non puo' vedere.

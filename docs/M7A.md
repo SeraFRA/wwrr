@@ -158,3 +158,54 @@ Nessuna soglia cambia. Si fissa quello che il progetto lasciava aperto.
   fp32 passerebbe dal BF16, che le T4 non hanno.
 - **e5-small** usa la media dei token, come vuole la sua scheda. Qwen usa lo
   strato 12 e l'ultimo, come nella prova precedente.
+
+---
+
+## Risultato del 27-12-2026: negativo
+
+**I vettori di Dory, presi così, non servono al prefetch di ddbb.** La misura è
+sana, D1-D4 verdi. Le tre soglie sull'utilità sono rosse. Numeri in
+`esperimenti/m7a/estratto.txt`.
+
+| Chi cerca | P | T | P e T insieme |
+|---|---|---|---|
+| Prefetch di oggi | 3% | 4% | 3,3% |
+| Qwen2.5-0.5B | 2% | 0% | 1,3% |
+| Dory, un giro | 7% | 4% | 6,0% |
+| Dory, quattro giri | 12% | 4% | 9,3% |
+| **e5-small** | **33%** | **8%** | **24,7%** |
+
+*Quante volte la nota giusta è fra le 4 proposte, su 100 domande P e 50 T.*
+
+| | Serviva | Misurato |
+|---|---|---|
+| D5, Dory contro il prefetch | +20 punti, p < 0,01 | **+9 punti, p = 0,035** |
+| D6, Dory contro e5-small | non più di 5 punti sotto | **15,3 punti sotto** |
+| D7, quattro giri contro uno | +5 punti | **+3,3 punti** |
+
+**La previsione si è avverata**: Dory sopra il prefetch, sotto e5-small. Come
+scritto nel progetto, ci si ferma: niente ramo di wwrr per le GPU.
+
+### Come cambia lo stato a ogni giro
+
+| Giro | Quanto si sposta, rispetto alla sua lunghezza | Coseno col giro prima |
+|---|---|---|
+| 1 | 29,5 volte | 0,17 |
+| 2 | 0,14 | 0,99 |
+| 3 | 0,37 | 0,92 |
+| 4 | 0,86 | 0,52 |
+
+Il primo giro stravolge lo stato, il secondo lo lascia quasi fermo, il terzo e
+il quarto lo muovono sempre di più. Lo stato non si assesta. Il perché non è
+stato misurato: è un'osservazione, non una spiegazione.
+
+### Limiti
+
+- Vale per lo stato grezzo, letto come ultimo token o come media. Un piccolo
+  strato addestrato sopra quei vettori potrebbe andare meglio: non provato.
+- Nemmeno e5-small risolve il problema: trova una parafrasi su tre e 4 trappole
+  su 50.
+- Le controprove di D2 (vettori azzerati) e D4 (risposta copiata nella domanda)
+  sono state viste rosse su vettori finti, non su quelli veri. Quella di D1 sui
+  pesi veri.
+- Costo: 26 minuti di GPU sui 180 concessi.
