@@ -1,7 +1,8 @@
 # M7d: il senso dal modello, i nomi da e5
 
-*Progetto del 28-12-2026. Soglie da approvare da fra prima di scrivere il codice
-e di aprire le domande nuove. Segue M7c, fermata da un controllo rosso.*
+*Progetto del 28-12-2026. Soglie approvate da fra lo stesso giorno, prima di
+scrivere il codice e di aprire le domande nuove. Segue M7c, fermata da un
+controllo rosso.*
 
 ## In breve
 
