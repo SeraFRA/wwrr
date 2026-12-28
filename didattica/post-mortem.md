@@ -480,3 +480,23 @@ prima i controlli, poi le domande.
 **Lezione**: quella di M7b era gia' scritta, e non e' stata seguita. Provare il
 controllo su un lettore vero, con dati gia' consumati, prima di metterlo fra le
 soglie. Qui gli stati veri si potevano leggere in una corsa di pochi minuti.
+
+## 2026-12-28 — M8 — una soglia fissata senza calcolare il caso
+
+**Dove viveva**: `docs/M8.md`, controllo C3.
+
+**Il bug**. C3 pretendeva che mescolando le note le risposte giuste scendessero
+almeno a metà. In 11 casi su 65 le note vive erano al massimo 4: proporne 4
+indovina sempre, anche mescolando. A sorte si arriva al 41,1%, quindi per passare
+Qwen + e5 doveva superare l'82%.
+
+**Impatto**. Nessun verdetto su V1-V4 e un'ora di calcolo sul PC. Le soglie non
+sono cambiate.
+
+**Come si e' visto**: `misura_vere.py` e' uscito con 1. La prova su dati finti
+non poteva vederlo: li' nessun caso aveva meno di 9 note.
+
+**Lezione**: e' il terzo controllo di fila sbagliato nel progetto e non nel
+codice, dopo M7b e M7c. Il livello del caso si calcola dai soli conteggi, prima
+di fissare una soglia: qui si sapeva gia' che le note vive partivano da zero. E i
+confronti piu' semplici, come le note piu' recenti, vanno messi per primi.

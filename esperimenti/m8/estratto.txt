@@ -1,0 +1,33 @@
+# M8, risultati del 2026-12-28. Codice: commit 7891682 di questo repo.
+# misura_vere.py lanciato una volta sola sul PC di docs/AMBIENTE.md, EXIT 1.
+# Solo conteggi e percentuali: messaggi, note e chiavi restano sul PC.
+# Python 3.14.5, torch 2.11.0+cpu, transformers 5.27.1, numpy 2.4.4.
+# sha256 dei file sul PC, non committati:
+#   casi.json 9cb9c3a5a856d5870dad6c968b2402c12ef3ef1ab06cc2221438152324270175
+#   casi.npz 3cca6850575f75412751d212cc326ba803a8d509ff6164e772df32b81c06a8e7
+#   m7d.npz 0c33d98d16819590cd418e4b042c4b098cee578396fa1cc17ceed6d241793063
+#   misura.json 7a32aa33caab7922fc5a6fc65250c6bc491bea8574135f8448da41025736c4a4
+casi 65, soglia 60
+messaggi diversi 63
+note vive: mediana 28, minimo 1, massimo 66
+casi con al massimo 4 note vive: 11
+note aperte per caso: mediana 1, massimo 5
+  [OK] C1 qwen + e5 33.25%, atteso 33.25
+  [OK] C1 e5 tradotto 26.00%, atteso 26.00
+  [OK] C2 65 casi
+  [ROSSO] C3 note mescolate 41.1%, vere 52.3%
+CONTROLLI ROSSI: nessun verdetto
+
+# Dopo il rosso, esplora_vere.py (commit d984bcb), stessi casi e stessi vettori.
+lettore                            tutti     20 note o piu'
+a sorte                             41.1               19.9
+prefetch                            49.2               47.4
+e5 tradotto                         50.8               39.5
+qwen                                52.3               34.2
+qwen + e5                           52.3               39.5
+scritte piu' di recente             89.2               84.2
+piu' lette                          83.1               76.3
+2 piu' lette + 2 di qwen + e5       89.2               84.2
+2 piu' lette + 2 recenti            89.2               84.2
+casi: 65, con 20 note o piu' 38
+p (tutti i casi): qwen + e5 su piu' lette 0.00082, su prefetch 0.85
