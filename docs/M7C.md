@@ -148,3 +148,8 @@ traduttore lineare o dalle coppie con cui è stato allenato.
 
 Da solo, quindi, un lettore così non basta a un prefetch, che deve anche trovare
 le cose chiamate per nome. Le 400 domande nuove restano chiuse.
+
+**Precisazione del 28-12-2026.** Il «prefetch di oggi» misurato qui è il cammino
+usato dall'hook di Vibe, `prefetch_predici_da_chiavi`. Il verbo `prefill` di
+ddbb, che serve Claude Code, applica anche la decisione relativa [P12] e propone
+molto meno. Qui non è stato misurato.

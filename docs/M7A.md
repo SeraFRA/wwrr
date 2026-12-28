@@ -209,3 +209,8 @@ stato misurato: è un'osservazione, non una spiegazione.
   sono state viste rosse su vettori finti, non su quelli veri. Quella di D1 sui
   pesi veri.
 - Costo: 26 minuti di GPU sui 180 concessi.
+
+**Precisazione del 28-12-2026.** Il «prefetch di oggi» misurato qui è il cammino
+usato dall'hook di Vibe, `prefetch_predici_da_chiavi`. Il verbo `prefill` di
+ddbb, che serve Claude Code, applica anche la decisione relativa [P12] e propone
+molto meno. Qui non è stato misurato.

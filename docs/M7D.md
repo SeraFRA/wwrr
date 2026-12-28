@@ -125,3 +125,8 @@ La previsione era sbagliata: V3 doveva essere rosso.
   distribuirli va guardato che cosa chiede.
 
 Le 400 domande sono consumate.
+
+**Precisazione del 28-12-2026.** Il «prefetch di oggi» misurato qui è il cammino
+usato dall'hook di Vibe, `prefetch_predici_da_chiavi`. Il verbo `prefill` di
+ddbb, che serve Claude Code, applica anche la decisione relativa [P12] e propone
+molto meno. Qui non è stato misurato.

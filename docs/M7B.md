@@ -242,3 +242,8 @@ controllo S5 adatto anche a chi non tiene le parole. Soglie da approvare prima.
 Niente allenamento, quindi pochi minuti di GPU.
 
 Costo di questa corsa: 1,67 ore di GPU sulle 3 concesse.
+
+**Precisazione del 28-12-2026.** Il «prefetch di oggi» misurato qui è il cammino
+usato dall'hook di Vibe, `prefetch_predici_da_chiavi`. Il verbo `prefill` di
+ddbb, che serve Claude Code, applica anche la decisione relativa [P12] e propone
+molto meno. Qui non è stato misurato.
