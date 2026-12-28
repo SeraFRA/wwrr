@@ -3,6 +3,9 @@
 *Progetto del 27-12-2026. Soglie approvate da fra lo stesso giorno, prima di
 scrivere codice e di misurare. Segue M7b, la cui misura non è valida.*
 
+**Esito, 28-12-2026: un controllo è rosso (C2) e le 400 domande nuove non sono
+state aperte.** I risultati V1-V3 non esistono. Dettagli in fondo.
+
 ## In breve
 
 M7b ha dato un indizio forte ma non un risultato: un controllo è uscito rosso.
@@ -113,3 +116,35 @@ main solo dopo un altro sì.
   note diverse, per esempio due sulla bici parcheggiata. Un lettore puo' trovare
   una nota sensata e risultare in errore. Vale per tutti i lettori. Nessuna
   domanda e' stata tolta.
+
+## Risultati del 28-12-2026
+
+La corsa è riuscita al primo colpo: 488 secondi, circa 8 minuti di quota. I
+numeri sono in `esperimenti/m7c/estratto.txt`.
+
+**C2 è rosso.** Con le domande facili, come «dove si trova la calamita di
+Fedora?», Dory tradotto trova la nota nel 7,5% dei casi e Qwen tradotto nel
+2,5%. Ne serviva il 50%. Le due versioni di e5 la trovano sempre. C1, C3 e C4
+sono verdi, e Dory rifà esattamente il 31,5% di M7b. `giudica.py` si è fermato
+prima di aprire le domande nuove. **Non si può dire se sulle parafrasi nuove
+Dory batta e5.**
+
+### Che cosa si vede nei controlli
+
+*Esplorazione fatta dopo il rosso, su 40 domande tutte della stessa forma. Non
+cambia il verdetto.*
+
+| Lettore | Una nota del tipo giusto | Con l'oggetto chiesto | Con la persona chiesta | La nota giusta |
+|---|---|---|---|---|
+| Dory tradotto | 100% | 27,5% | 20% | 7,5% |
+| Qwen tradotto | 90% | 20% | 15% | 2,5% |
+| Dory che scrive | 97,5% | 82,5% | 82,5% | 77,5% |
+| e5 | 100% | 100% | 100% | 100% |
+
+I lettori tradotti capiscono **che genere** di nota serve e perdono **quale**.
+Concorda con M7b, dove la risposta copiata nella domanda non veniva trovata. Il
+perché non è dimostrato: può dipendere dallo stato dell'ultimo token, dal
+traduttore lineare o dalle coppie con cui è stato allenato.
+
+Da solo, quindi, un lettore così non basta a un prefetch, che deve anche trovare
+le cose chiamate per nome. Le 400 domande nuove restano chiuse.

@@ -1,0 +1,27 @@
+# M7c, risultati del 2026-12-28. Codice della corsa: commit b2c4fa7.
+# Kaggle, due Tesla T4, fp32, 488 secondi, circa 8 minuti di quota.
+# giudica.py (commit d0bdb0a) lanciato una volta sola sul PC, EXIT 1.
+  [OK] C1 Dory tradotto sulle parafrasi di M7b: 31.5%, era 31,5
+  [ROSSO] C2 dory domande facili: 7.5%
+  [ROSSO] C2 qwen domande facili: 2.5%
+  [OK] C2 e5 domande facili: 100.0%
+  [OK] C2 e5 tradotto domande facili: 100.0%
+  [OK] C2 controprova dory traduttore rimescolato: 0.0%
+  [OK] C2 controprova qwen traduttore rimescolato: 0.0%
+  [OK] C3 dory legami: 0.0%
+  [OK] C3 dory scrive legami: 0.0%
+  [OK] C3 e5 legami: 0.0%
+  [OK] C3 e5 tradotto legami: 0.0%
+  [OK] C3 qwen legami: 0.0%
+  [OK] C4 prefetch: 2.2%
+CONTROLLI ROSSI: le domande nuove non sono state aperte
+
+# Dopo il verdetto, esplora.py (commit bf2adb7) sulle 40 domande facili.
+# Quante volte fra le 4 note c'e' quella giusta, una con lo stesso oggetto, con
+# la stessa persona, una qualsiasi del tipo oggetti/; posto mediano su 800.
+lettore       giusta oggetto persona oggetti/ mediana  somiglianza media fra le domande
+dory            7.5%   27.5%   20.0%   100.0%      56  0.81
+dory scrive    77.5%   82.5%   82.5%    97.5%       3  0.84
+e5            100.0%  100.0%  100.0%   100.0%       1  0.51
+e5 tradotto   100.0%  100.0%  100.0%   100.0%       1  0.31
+qwen            2.5%   20.0%   15.0%    90.0%      37  0.75

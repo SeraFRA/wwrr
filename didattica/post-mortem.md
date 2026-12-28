@@ -460,3 +460,23 @@ la copia la trovavano tutti.
 **Lezione**: una controprova va provata su un lettore vero prima di dipenderne.
 Qui bastavano le 40 domande «copia», lette in coda al collaudo, senza guardare
 la raccolta di misura.
+
+## 2026-12-28 — M7c — il controllo pretendeva proprio cio' che M7b aveva messo in dubbio
+
+**Dove viveva**: `docs/M7C.md`, soglia C2.
+
+**Il bug**. C2 doveva sostituire la controprova difettosa di M7b con domande
+facili. Le domande pero' erano facili solo per chi tiene nomi e oggetti: fra 400
+note quasi uguali cambiano soltanto quelli. M7b faceva gia' sospettare che Dory
+tradotto li perdesse. Il controllo ha misurato quel limite, non la salute della
+misura.
+
+**Impatto**. Nessun risultato sulle parafrasi e circa 8 minuti di GPU. Le 400
+domande nuove non sono state aperte. Le soglie non sono cambiate.
+
+**Come si e' visto**: `giudica.py` e' uscito con 1. Ha funzionato l'ordine:
+prima i controlli, poi le domande.
+
+**Lezione**: quella di M7b era gia' scritta, e non e' stata seguita. Provare il
+controllo su un lettore vero, con dati gia' consumati, prima di metterlo fra le
+soglie. Qui gli stati veri si potevano leggere in una corsa di pochi minuti.
