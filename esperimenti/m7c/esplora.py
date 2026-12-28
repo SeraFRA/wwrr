@@ -30,7 +30,7 @@ def main():
             x = x @ matrici[traduttore + "|W"].T + matrici[traduttore + "|b"]
         n = vettori
         if centra:
-            x, n = x - x.mean(0), n - n.mean(0)
+            x, n = x - n.mean(0), n - n.mean(0)
         x = x / np.linalg.norm(x, axis=1, keepdims=True)
         n = n / np.linalg.norm(n, axis=1, keepdims=True)
         ordine = np.argsort(-(x @ n.T), axis=1)
