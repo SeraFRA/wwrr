@@ -4,6 +4,8 @@
 scrivere il codice e di aprire le domande nuove. Segue M7c, fermata da un
 controllo rosso.*
 
+**Esito, 28-12-2026: controlli verdi, V1, V2 e V3 verdi.** Dettagli in fondo.
+
 ## In breve
 
 M7c ha mostrato che Dory tradotto capisce che genere di nota serve, ma perde i
@@ -71,3 +73,55 @@ Si pubblicano anche i lettori da soli e le due metà, mie e di Mistral.
 | V1 rosso | si chiude il ramo dei traduttori. Restano le associazioni imparate dall'uso |
 
 Dopo questa misura le 400 domande sono consumate, comunque vada.
+
+## Risultati del 28-12-2026
+
+Misura lanciata una volta sola, tutti i controlli verdi. Uscita intera in
+`esperimenti/m7d/estratto.txt`.
+
+*Percentuale di domande nuove con la nota giusta fra le 4 proposte, su 800 note.*
+
+| Lettore | Tutte (400) | Di Claude (200) | Di Mistral (200) |
+|---|---|---|---|
+| **Dory + e5 tradotto** | **38,8** | 34,5 | 43,0 |
+| Dory tradotto | 37,5 | 37,0 | 38,0 |
+| **Qwen + e5 tradotto** | **33,2** | 29,5 | 37,0 |
+| Dory che scrive + e5 tradotto | 31,0 | 26,0 | 36,0 |
+| Qwen tradotto | 26,8 | 24,0 | 29,5 |
+| e5 tradotto | 26,0 | 24,5 | 27,5 |
+| e5 + e5 tradotto | 25,0 | 24,0 | 26,0 |
+| Dory che scrive | 21,8 | 18,5 | 25,0 |
+| e5 | 15,8 | 13,0 | 18,5 |
+| Prefetch di oggi | 2,2 | 1,5 | 3,0 |
+
+| | Confronto più stretto | Esito |
+|---|---|---|
+| **V1** | Dory + e5 tradotto su e5 tradotto: +12,8, p = 2,2e-10 | verde |
+| **V2** | sullo stesso, ma con la frase scritta da Dory: +7,8, p = 0,00088 | verde |
+| **V3** | Qwen + e5 tradotto su e5 tradotto: +7,2, p = 5,7e-05 | verde |
+
+La previsione era sbagliata: V3 doveva essere rosso.
+
+### Che cosa vuol dire
+
+- **Lo stato interno aggiunge qualcosa che e5 non ha.** Vale per un modello da 4
+  miliardi di parametri e, in misura minore, per uno da mezzo miliardo.
+- **Con lo stesso modello, lo stato tradotto serve più della frase scritta.** È
+  l'idea da cui era partito fra. La differenza però comprende anche il
+  traduttore, che è stato allenato, mentre la frase passa da e5 così com'è.
+- **L'unione serve soprattutto per i nomi.** Sulle parafrasi Dory da solo fa quasi
+  uguale (37,5 contro 38,8), ma sulle domande facili passa dal 7,5% al 100%.
+
+### Che cosa non vuol dire
+
+- Anche il lettore migliore manca la nota in circa 6 casi su 10.
+- I testi sono inventati, senza scuola e tempo libero nella metà di Mistral. Non
+  sono le note vere di fra.
+- Resta debole il caso in cui il bisogno si intuisce soltanto: in M7b nessuno
+  superava il 9,5%.
+- Velocità e memoria non sono misurate. Per usare Qwen + e5 sul PC servono due
+  modelli, e wwrr oggi non fa girare e5.
+- I traduttori sono allenati su SQuAD-it, licenza CC BY-SA 4.0: prima di
+  distribuirli va guardato che cosa chiede.
+
+Le 400 domande sono consumate.
